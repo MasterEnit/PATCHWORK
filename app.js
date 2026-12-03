@@ -374,7 +374,7 @@ function fa2TransferParameters(source, items) {
           prim: 'Pair',
           args: [
             { string: burnAddress },
-            [{ prim: 'Pair', args: [{ int: String(item.tokenId) }, { int: '1' }] }],
+            { prim: 'Pair', args: [{ int: String(item.tokenId) }, { int: '1' }] },
           ],
         })),
       ],

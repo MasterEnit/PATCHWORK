@@ -22,9 +22,12 @@ function decodeBurn(operation: any, owner: string, requested: Array<{ contract: 
   const burned = new Set<string>();
   for (const transfer of args[1]) {
     if (transfer?.args?.[0]?.string !== BURN_ADDRESS || !Array.isArray(transfer?.args?.[1])) continue;
-    for (const token of transfer.args[1]) {
-      const [tokenId, amount] = token?.args || [];
-      if (tokenId?.int != null && Number(amount?.int) >= 1) burned.add(`${operation.target?.address}:${tokenId.int}`);
+    for (const tx of transfer.args[1]) {
+      const [to, tokenAndAmount] = tx?.args || [];
+      const [tokenId, amount] = tokenAndAmount?.args || [];
+      if (to?.string === BURN_ADDRESS && tokenId?.int != null && Number(amount?.int) >= 1) {
+        burned.add(`${operation.target?.address}:${tokenId.int}`);
+      }
     }
   }
   return requested.every((item) => burned.has(`${item.contract}:${item.tokenId}`));
