@@ -9,7 +9,7 @@ const corsHeaders = {
 };
 const BURN_ADDRESS = 'tz1burnburnburnburnburnburnburjAYjjX';
 const TZKT = 'https://api.shadownet.tzkt.io/v1';
-const PERMIT_TYPE = '(pair address (pair string (pair string (pair bytes (pair nat timestamp)))))';
+const PERMIT_TYPE = '(pair address (pair string (pair bytes (pair bytes (pair nat timestamp)))))';
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'content-type': 'application/json' } });
@@ -67,10 +67,16 @@ async function pinImageAndMetadata(pinataJwt: string, image: Uint8Array, owner: 
   return { imageCid: imageResult.IpfsHash, metadataUri: `ipfs://${metadataResult.IpfsHash}` };
 }
 
+function utf8Hex(value: string) {
+  return [...new TextEncoder().encode(value)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 function makePackedPermit(owner: string, burnHash: string, metadataUri: string, imageHash: string, nonce: string, expiresAt: string) {
   const parser = new Parser();
   const data = parser.parseMichelineExpression(
-    `(Pair "${owner}" (Pair "${burnHash}" (Pair "${metadataUri}" (Pair 0x${imageHash} (Pair ${nonce} "${expiresAt}")))))`,
+    `(Pair "${owner}" (Pair "${burnHash}" (Pair 0x${utf8Hex(metadataUri)} (Pair 0x${imageHash} (Pair ${nonce} "${expiresAt}")))))`,
   );
   const type = parser.parseMichelineExpression(PERMIT_TYPE);
   return packDataBytes(data as never, type as never).bytes;

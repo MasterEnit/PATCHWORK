@@ -210,6 +210,12 @@ async function getPermitForRecovery() {
   return permit;
 }
 
+function utf8Hex(value) {
+  return [...new TextEncoder().encode(value)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 function mintPermitParameters(permit) {
   return {
     entrypoint: 'mint',
@@ -219,7 +225,7 @@ function mintPermitParameters(permit) {
         { prim: 'Pair', args: [
           { string: permit.burn_hash },
           { prim: 'Pair', args: [
-            { string: permit.metadata_uri },
+            { bytes: utf8Hex(permit.metadata_uri) },
             { prim: 'Pair', args: [
               { bytes: permit.image_hash },
               { prim: 'Pair', args: [{ int: String(permit.nonce) }, { string: permit.expires_at }] },
