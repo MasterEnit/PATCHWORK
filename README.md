@@ -1,26 +1,43 @@
 # PATCHWORK
 
-masterenitcandoanything ft tdhsan
+Tezos outfit studio prototype: connect a Kukai-compatible wallet on Shadownet, read FA2 wearables from TzKT/Objkt, equip by metadata slot, preview the combined image, and mint a final character NFT to the wallet that burned the parts.
 
-Tezos outfit studio prototype: connect a Kukai-compatible wallet, read wallet balances and FA2 NFTs from TzKT, inspect token metadata, and review an outfit made from NFT artwork layers.
+## Shadownet public mint flow
 
-The Shadownet test collection used as a metadata reference is [KT1S3q8vJCb91uPqFM9DXSRwGRFjaXNgz44H](https://shadownet.objkt.com/collections/KT1S3q8vJCb91uPqFM9DXSRwGRFjaXNgz44H). Metadata keys, descriptions, tags and attributes are read from the token metadata; a `clothes` key/tag maps to the top/shirt slot. Slot suggestions can be changed manually. NFT artwork is displayed without a Nightshift color filter.
+The final collection is a **new PATCHWORK FA2 collection**, not the existing Objkt factory collection `KT1ExtaUP1PLASrvo7Fd14DVqVDs5TfYcbyq` (that contract restricts mint to its administrator). The new public `mint` entrypoint is callable by anyone but only accepts a PATCHWORK authorization signature. The signed data binds the recipient, burn transaction, metadata URI, SHA-256 image hash, one-use nonce and expiry. The contract consumes both the nonce and burn hash, preventing replay or duplicate minting from the same burn.
 
-Wallet FA2 NFT balances are read from [TzKT](https://docs.tezos.com/developing/information/indexers); the native tez balance is not shown in the interface. Lowest active Objkt asks are shown as an indicative estimate when the Objkt Shadownet API returns them. Testnet tez is not real currency, and listing asks are not guaranteed sale values.
+1. The browser renders and saves a PNG locally before any transaction.
+2. The user's Shadownet wallet transfers the selected FA2 NFTs to the standard burn address.
+3. The Supabase Edge Function verifies the applied burn on Shadownet, saves the PNG in private Storage, pins PNG/metadata to IPFS, and signs a one-hour permit with a dedicated verifier key.
+4. The user signs the mint operation. The new contract checks the permit and mints directly to the wallet in the permit.
+5. Supabase records the burn, backup, permit, submitted mint and confirmed mint in the admin history. Admin login is read-only for this flow and keeps access to the PNG backups.
 
-The outfit review exports a square PNG to the browser's downloads and local IndexedDB before any transaction. On Shadownet, the confirmation flow asks the connected wallet to transfer one edition of each equipped skin to the Tezos burn address and waits for TzKT to confirm the operation. The app then verifies the burn, uploads a private backup to the admin queue, and assigns the request to the collection admin. This is an irreversible transfer to an unusable address, not a contract-level supply burn.
+The burn is an irreversible transfer to an unusable address, not a contract-level supply burn. The app must not allow burn while any required testnet configuration is missing.
 
-The admin dashboard is available at `/admin.html`. It uses a Supabase Auth email/password account for admin access, stores PNG backups in a private Supabase Storage bucket, verifies Shadownet burn operations in an Edge Function, pins the image and TZIP-21 metadata with a server-side Pinata JWT, and asks the authorized collection wallet to sign an Objkt factory `mint_artist` operation. The operation's `target` is the original owner's wallet, so no separate transfer is needed. The admin wallet and Supabase service-role/Pinata secrets are never included in the public frontend bundle.
+## First-time Shadownet setup
 
-### Admin backend setup
+The code and migration are prepared, but a new contract address must be originated before the end-to-end flow can be enabled. Do not set the GitHub variable until the contract is originated and its mint entrypoint has been checked on Shadownet.
 
-1. Create a Supabase project and apply `supabase/migrations/202612030001_mint_jobs.sql` in its SQL Editor.
-2. Create an admin user in Supabase Authentication, then add that user's `id` and email to `public.patchwork_admins` from the SQL Editor. Only listed users can read the queue or private PNG backups.
-3. Deploy `supabase/functions/submit-mint-request` and `supabase/functions/pin-mint-artifact`. Set Edge Function secrets `SUPABASE_SERVICE_ROLE_KEY`, `PINATA_JWT`, and `PATCHWORK_CREATOR_ADDRESS`. Never add these secrets to GitHub or frontend environment variables.
-4. Add GitHub repository Actions variables `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `PATCHWORK_ADMIN_WALLET`. The public anon key is protected by the SQL/storage policies; `PATCHWORK_ADMIN_WALLET` is a public address, not a secret.
-5. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and optionally `VITE_ADMIN_WALLET` in `.env.local` for local development.
+1. Apply `supabase/migrations/202612030002_public_mint_trials.sql` in the Supabase SQL Editor. This is additive; it preserves the existing mint history and adds permit fields and append-only event history.
+2. Generate a **dedicated Shadownet permit signer key** and keep its secret private. Compile `contracts/public_mint.py` with `PATCHWORK_PERMIT_PUBLIC_KEY` set to that key's `edpk…` public key; the source's test key is only for local compilation and must not be used for origination. Originate the compiled contract as a new Shadownet FA2 collection from your test wallet, then save the resulting `KT1…` address. SmartPy's IDE includes a Michelson origination flow; its docs also describe compiling and originating with Octez. Confirm the contract exposes FA2 `transfer`, `balance_of`, token metadata and the permit-gated `mint` entrypoint.
+3. Deploy Edge Functions `submit-mint-request` and `record-public-mint`; remove the old unused `pin-mint-artifact` function after the migration. Configure Supabase function secrets:
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `PINATA_JWT`
+   - `PATCHWORK_CREATOR_ADDRESS` (public Shadownet creator address used in metadata)
+   - `PATCHWORK_PUBLIC_MINT_COLLECTION` (the new originated Shadownet `KT1…`)
+   - `PATCHWORK_PERMIT_SECRET_KEY` (dedicated testnet signing key; never put this in GitHub, `.env`, or frontend variables)
+   - `PATCHWORK_PERMIT_PUBLIC_KEY` (the matching public key, also used as the contract verifier)
+4. In GitHub repository Actions variables set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `PATCHWORK_PUBLIC_MINT_COLLECTION`. For local development set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_PUBLIC_MINT_COLLECTION` in `.env.local`.
+5. Deploy the new frontend and verify `/admin.html` displays burn/permit/mint history and private PNG backups. Only then test with Shadownet-only sample NFTs and test tez.
 
-Supabase free currently includes Auth, Edge Functions, and 1 GB storage, but free projects can pause after a week without activity. [Supabase pricing](https://supabase.com/pricing)
+Use a dedicated testnet key for the verifier. Anyone with that private key could sign mint permits, so it must stay in Supabase secrets. The collection owner and token recipient are still the user wallet; the verifier key only authorizes contract minting.
+
+## Existing setup
+
+- Admin accounts are stored in `public.patchwork_admins`; only allowlisted Supabase users can read history and private backups.
+- The Shadownet reference wearable collection is `KT1S3q8vJCb91uPqFM9DXSRwGRFjaXNgz44H`.
+- Wallet NFT balances and transaction confirmations use TzKT. The app hides the wallet's native tez balance.
+- Lowest active Objkt asks are only indicative estimates; testnet tez has no cash value.
 
 ## Run locally
 
@@ -29,7 +46,7 @@ npm ci
 npm run dev
 ```
 
-Wallet connection and burn/mint operations use Octez Connect (Tezos TZIP-10). Wallet NFT reads and operation confirmations use public TzKT endpoints; the interface also requests listing prices from Objkt's Shadownet API. The combined PNG is downloaded and stored privately for the admin before minting. The admin still confirms each mint in the connected wallet.
+If the public mint collection, Edge Function secrets, migration or private backup bucket is missing, the app blocks the burn confirmation.
 
 ## Deploy
 

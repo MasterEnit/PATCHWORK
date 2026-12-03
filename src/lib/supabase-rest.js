@@ -22,12 +22,24 @@ export async function submitMintRequest(request) {
   return data;
 }
 
-export async function checkMintQueueReady() {
+export async function checkPublicMintReady() {
   const { url, key } = requireSupabaseConfig();
   const response = await fetch(`${url}/functions/v1/submit-mint-request`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.ready) throw new Error(data.error || 'The private admin backup queue is not ready. No burn will be sent.');
+  if (!response.ok || !data.ready) throw new Error(data.error || 'Shadownet public mint is not ready. No burn will be sent.');
   return true;
+}
+
+export async function recordPublicMint(request) {
+  const { url, key } = requireSupabaseConfig();
+  const response = await fetch(`${url}/functions/v1/record-public-mint`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Mint history update failed (${response.status}).`);
+  return data;
 }
 
 export async function adminAuth(path, options = {}) {

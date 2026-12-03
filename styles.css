@@ -102,6 +102,7 @@
 :root[data-theme="night"] .nft-art{background:#dedbd3}
 @media(max-width:620px){.wallet-assets{padding:15px 12px}.wallet-stats{gap:5px}.wallet-stats article{padding:9px 7px}.wallet-stats article strong{font-size:12px}.ingredients{max-height:550px}.review-items{grid-template-columns:1fr}}
 .asset-collection-link{display:inline-block;margin-top:8px;color:var(--orange);font:8px var(--mono);letter-spacing:.045em}
+.resume-mint{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:18px 0;padding:16px 18px;border:1px solid var(--orange);background:var(--paper)}.resume-mint strong{font:10px var(--mono);text-transform:uppercase}.resume-mint p{margin:7px 0 0;color:var(--muted);font:9px/1.5 var(--mono)}.resume-mint .primary-button{max-width:240px}.resume-mint[hidden]{display:none!important}:root[data-theme="night"] .resume-mint{background:#20221d}@media(max-width:620px){.resume-mint{align-items:stretch;flex-direction:column}.resume-mint .primary-button{max-width:none}}
 
 /* Keep illustration ink and lettering fixed when Nightshift changes the UI. */
 .hero-art,.preview-stage{--ink:#171914;--paper:#f4f0e8;color:#171914}

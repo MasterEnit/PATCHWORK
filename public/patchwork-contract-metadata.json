@@ -1,0 +1,12 @@
+{
+  "name": "PATCHWORK Public Mint",
+  "description": "A Shadownet FA2 collection for PATCHWORK outfits assembled from burned wearable NFTs. Public minting requires a one-time PATCHWORK permit.",
+  "version": "1.0.0",
+  "interfaces": ["TZIP-012", "TZIP-016"],
+  "authors": ["PATCHWORK"],
+  "homepage": "https://masterenit.github.io/PATCHWORK/",
+  "source": {
+    "tools": ["SmartPy"],
+    "location": "https://github.com/masterenit/PATCHWORK"
+  }
+}

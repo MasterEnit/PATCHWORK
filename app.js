@@ -1,5 +1,5 @@
 import { createDAppClient, NetworkType, TezosOperationType } from './wallet-client.js';
-import { checkMintQueueReady, isSupabaseConfigured, submitMintRequest } from './src/lib/supabase-rest.js';
+import { checkPublicMintReady, isSupabaseConfigured, recordPublicMint, submitMintRequest } from './src/lib/supabase-rest.js';
 
 const themeButton = document.querySelector('#themeButton');
 const networkPicker = document.querySelector('#networkPicker');
@@ -19,6 +19,9 @@ const equippedCount = document.querySelector('#equippedCount');
 const burnSummary = document.querySelector('#burnSummary');
 const confirmBurnButton = document.querySelector('#confirmBurn');
 const retryMintRequestButton = document.querySelector('#retryMintRequest');
+const resumeMintPanel = document.querySelector('#resumeMintPanel');
+const resumeMintText = document.querySelector('#resumeMintText');
+const resumeMintButton = document.querySelector('#resumeMintButton');
 const dialogTitle = document.querySelector('#dialogTitle');
 const dialogText = document.querySelector('#dialogText');
 const dialogFootnote = document.querySelector('#dialogFootnote');
@@ -37,8 +40,10 @@ let preparedArtwork;
 let preparedItems = [];
 let preparedBurnHash = '';
 let preparedOwnerAddress = '';
+let preparedPermit = null;
+let pendingRecovery = null;
 const burnAddress = 'tz1burnburnburnburnburnburnburjAYjjX';
-const destinationCollection = 'KT1ExtaUP1PLASrvo7Fd14DVqVDs5TfYcbyq';
+const destinationCollection = import.meta.env.VITE_PUBLIC_MINT_COLLECTION || '';
 let selectedNetwork = localStorage.getItem('patchwork-network') === 'shadownet'
   ? NetworkType.SHADOWNET
   : NetworkType.MAINNET;
@@ -104,17 +109,77 @@ function openArtworkDatabase() {
   });
 }
 
-async function saveArtworkLocally(blob) {
+async function saveArtworkLocally(blob, key = 'latest') {
   if (blob.size > 6 * 1024 * 1024) throw new Error('Final PNG is over 6 MB. Reduce its size before continuing so it can be backed up for the admin.');
   const database = await openArtworkDatabase();
   await new Promise((resolve, reject) => {
     const transaction = database.transaction('artworks', 'readwrite');
-    transaction.objectStore('artworks').put(blob, 'latest');
+    transaction.objectStore('artworks').put(blob, key);
     transaction.oncomplete = resolve;
     transaction.onerror = () => reject(transaction.error || new Error('Could not save the artwork on this device.'));
     transaction.onabort = () => reject(transaction.error || new Error('Artwork storage was interrupted.'));
   });
   database.close();
+}
+
+async function loadArtworkLocally(key) {
+  const database = await openArtworkDatabase();
+  const blob = await new Promise((resolve, reject) => {
+    const transaction = database.transaction('artworks', 'readonly');
+    const request = transaction.objectStore('artworks').get(key);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('Could not restore the saved artwork.'));
+  });
+  database.close();
+  return blob;
+}
+
+async function savePendingRecovery(record) {
+  pendingRecovery = record;
+  const database = await openArtworkDatabase();
+  await new Promise((resolve, reject) => {
+    const transaction = database.transaction('artworks', 'readwrite');
+    transaction.objectStore('artworks').put(record, 'pending-mint');
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error('Could not save the mint recovery record.'));
+    transaction.onabort = () => reject(transaction.error || new Error('Mint recovery storage was interrupted.'));
+  });
+  database.close();
+  resumeMintText.textContent = `Burn ${record.burnHash.slice(0, 12)}… · owner ${record.owner.slice(0, 10)}… · ${record.permit?.mint_hash ? 'mint submitted; check status' : 'ready to resume'}.`;
+  resumeMintPanel.hidden = false;
+}
+
+async function clearPendingRecovery() {
+  const record = pendingRecovery;
+  pendingRecovery = null;
+  preparedPermit = null;
+  const database = await openArtworkDatabase();
+  await new Promise((resolve, reject) => {
+    const transaction = database.transaction('artworks', 'readwrite');
+    transaction.objectStore('artworks').delete('pending-mint');
+    if (record?.burnHash) transaction.objectStore('artworks').delete(`burn:${record.burnHash}`);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error('Could not clear the completed recovery record.'));
+  });
+  database.close();
+  resumeMintPanel.hidden = true;
+}
+
+async function restorePendingRecovery() {
+  try {
+    const saved = await loadArtworkLocally('pending-mint');
+    if (!saved?.burnHash || !saved?.owner) return;
+    pendingRecovery = saved;
+    preparedBurnHash = saved.burnHash;
+    preparedOwnerAddress = saved.owner;
+    preparedItems = Array.isArray(saved.items) ? saved.items : [];
+    preparedPermit = saved.permit || null;
+    preparedArtwork = await loadArtworkLocally(`burn:${saved.burnHash}`);
+    resumeMintText.textContent = `Burn ${saved.burnHash.slice(0, 12)}… · owner ${saved.owner.slice(0, 10)}… · ${saved.permit?.mint_hash ? 'mint submitted; resume confirmation' : saved.permit ? 'permit saved; resume mint' : 'burn saved; request permit and mint'}.`;
+    resumeMintPanel.hidden = false;
+  } catch (error) {
+    console.warn('Could not restore pending mint recovery.', error);
+  }
 }
 
 async function blobToBase64(blob) {
@@ -134,6 +199,85 @@ async function queueMintRequest(owner, hash) {
     items: preparedItems.map((item) => ({ contract: item.contract, tokenId: item.tokenId, slot: item.slot, name: item.name })),
     image_base64: await blobToBase64(preparedArtwork),
   });
+}
+
+async function getPermitForRecovery() {
+  if (preparedPermit?.mint_hash) return preparedPermit;
+  if (preparedPermit?.signature && Date.parse(preparedPermit.expires_at) > Date.now()) return preparedPermit;
+  const permit = await queueMintRequest(preparedOwnerAddress, preparedBurnHash);
+  preparedPermit = permit;
+  await savePendingRecovery({ ...pendingRecovery, owner: preparedOwnerAddress, burnHash: preparedBurnHash, items: preparedItems, permit }).catch(() => {});
+  return permit;
+}
+
+function mintPermitParameters(permit) {
+  return {
+    entrypoint: 'mint',
+    value: { prim: 'Pair', args: [
+      { prim: 'Pair', args: [
+        { string: permit.owner },
+        { prim: 'Pair', args: [
+          { string: permit.burn_hash },
+          { prim: 'Pair', args: [
+            { string: permit.metadata_uri },
+            { prim: 'Pair', args: [
+              { bytes: permit.image_hash },
+              { prim: 'Pair', args: [{ int: String(permit.nonce) }, { string: permit.expires_at }] },
+            ] },
+          ] },
+        ] },
+      ] },
+      { string: permit.signature },
+    ] },
+  };
+}
+
+async function mintAuthorizedOutfit(permit, burnHash) {
+  const account = await dAppClient.getActiveAccount();
+  if (!account?.address || account.network?.type !== NetworkType.SHADOWNET) throw new Error('Reconnect the same Shadownet wallet that burned the pieces.');
+  if (account.address !== permit.owner || account.address !== preparedOwnerAddress) throw new Error('The connected wallet does not match the owner bound to the mint permit.');
+  if (!permit.signature || permit.burn_hash !== burnHash || !permit.collection || permit.collection !== destinationCollection) throw new Error('The authorization does not match this burn or the configured PATCHWORK public-mint collection.');
+
+  let mintHash = permit.mint_hash || '';
+  if (!mintHash) {
+    burnSummary.textContent = 'BURN VERIFIED · PERMIT READY · CONFIRM FINAL MINT IN YOUR WALLET';
+    confirmBurnButton.hidden = false;
+    confirmBurnButton.disabled = true;
+    confirmBurnButton.textContent = 'WAITING FOR MINT…';
+    const result = await dAppClient.requestOperation({ operationDetails: [{
+      kind: TezosOperationType.TRANSACTION,
+      destination: permit.collection,
+      amount: '0',
+      parameters: mintPermitParameters(permit),
+    }] });
+    mintHash = result?.transactionHash || '';
+    if (!mintHash) throw new Error('The wallet returned no transaction hash. Your burn and saved permit are preserved; retry mint from this page.');
+    permit.mint_hash = mintHash;
+    permit.status = 'mint_submitted';
+    preparedPermit = permit;
+    await savePendingRecovery({ ...pendingRecovery, owner: permit.owner, burnHash, items: preparedItems, permit }).catch((error) => console.warn('Could not persist the submitted mint hash locally.', error));
+    await recordPublicMint({ burn_hash: burnHash, mint_hash: mintHash, owner: permit.owner, confirmed: false });
+  }
+  burnSummary.textContent = `MINT SUBMITTED · ${mintHash.slice(0, 12)}… · CHECKING SHADOWNET`;
+  try {
+    await waitForBurn(mintHash);
+  } catch (error) {
+    await recordPublicMint({ burn_hash: burnHash, mint_hash: mintHash, owner: permit.owner, confirmed: true }).catch(() => {});
+    throw error;
+  }
+  await recordPublicMint({ burn_hash: burnHash, mint_hash: mintHash, owner: permit.owner, confirmed: true });
+  await clearPendingRecovery().catch((error) => console.warn('Mint completed; local recovery record cleanup failed.', error));
+  dialogTitle.textContent = 'Character minted';
+  dialogText.textContent = 'The Shadownet contract verified PATCHWORK’s one-time permit and minted the assembled character directly to your wallet.';
+  burnSummary.textContent = `MINTED · ${mintHash.slice(0, 12)}… · OWNER ${permit.owner}`;
+  dialogFootnote.textContent = 'The private PNG and every burn/permit/mint transaction are saved in admin history.';
+  retryMintRequestButton.hidden = true;
+  confirmBurnButton.hidden = true;
+  panelTitle.textContent = 'Character minted to you';
+  panelText.textContent = 'Your final character is on Shadownet and belongs to the wallet that burned the selected parts.';
+  showToast('Character minted to your wallet.');
+  setStep(4);
+  progressFill.style.width = '100%';
 }
 
 function downloadArtwork(blob) {
@@ -258,29 +402,26 @@ async function confirmBurnAndContinueToMint() {
     submittedHash = hash;
     preparedBurnHash = hash;
     preparedOwnerAddress = account.address;
+    await saveArtworkLocally(preparedArtwork, `burn:${hash}`).catch((error) => console.warn('Local burn image backup copy failed.', error));
+    await savePendingRecovery({ owner: account.address, burnHash: hash, items: preparedItems.map(({ contract, tokenId, slot, name, key }) => ({ contract, tokenId, slot, name, key })), permit: null }).catch((error) => console.warn('Local mint recovery record failed.', error));
     burnSummary.textContent = `BURN SUBMITTED · ${hash.slice(0, 12)}… · CHECKING SHADOWNET`;
     await waitForBurn(hash);
-    const queueResponse = await queueMintRequest(account.address, hash);
-    dialogTitle.textContent = 'Burn confirmed';
-    dialogText.textContent = 'The burn is confirmed and the PNG backup is stored in the private admin queue. The collection admin will review the request and mint the final token directly to your wallet.';
-    burnSummary.textContent = `BURN CONFIRMED · ADMIN REQUEST ${queueResponse.job_id}`;
-    dialogFootnote.textContent = 'Your local PNG download remains available as a backup. The admin queue also keeps a private copy in case minting needs to be retried.';
-    retryMintRequestButton.hidden = true;
-    confirmBurnButton.hidden = true;
-    showToast('Burn confirmed. The PNG backup is in the admin queue.');
-    setStep(4);
-    progressFill.style.width = '100%';
+    const permit = await queueMintRequest(account.address, hash);
+    preparedPermit = permit;
+    await savePendingRecovery({ ...pendingRecovery, permit }).catch((error) => console.warn('Local mint permit backup failed.', error));
+    await mintAuthorizedOutfit(permit, hash);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Burn was not confirmed.';
-    burnSummary.textContent = `${submittedHash ? 'BURN CONFIRMED, ADMIN BACKUP FAILED' : 'BURN NOT CONFIRMED'} · ${message}`;
+    burnSummary.textContent = `${submittedHash ? 'BURN SUBMITTED · MINT CAN BE RETRIED' : 'BURN NOT CONFIRMED'} · ${message}`;
     if (submittedHash) {
       confirmBurnButton.hidden = true;
-      dialogTitle.textContent = 'Burn confirmed; backup needs attention';
-      dialogText.textContent = 'The PNG was downloaded before burn, but PATCHWORK could not submit it to the private admin queue. Keep patchwork-character.png and give the burn transaction hash to the admin.';
-      dialogFootnote.textContent = `Burn transaction: ${submittedHash}. Do not retry the burn. The skin transfer is already on-chain.`;
+      dialogTitle.textContent = 'Burn submitted; mint needs retry';
+      dialogText.textContent = 'Your burn transaction and local PNG are preserved. Retry authorization/mint; do not burn these pieces again.';
+      dialogFootnote.textContent = `Burn transaction: ${submittedHash}. PATCHWORK records the backup and status in private admin history.`;
       preparedBurnHash = submittedHash;
       preparedOwnerAddress = account.address;
       retryMintRequestButton.hidden = false;
+      retryMintRequestButton.textContent = 'RETRY MINT';
     } else {
       confirmBurnButton.disabled = false;
       confirmBurnButton.textContent = 'TRY BURN AGAIN';
@@ -338,14 +479,14 @@ function setStep(next) {
     panelIcon.textContent = '!'; panelTitle.textContent = 'Review final character';
     panelText.textContent = `${equipped.size} wearable slot${equipped.size === 1 ? '' : 's'} selected. Check the image layers and the metadata used to identify each piece.`;
     actionButton.innerHTML = 'OPEN REVIEW <span>↗</span>'; actionButton.disabled = false;
-    panelFootnote.textContent = 'The final PNG is saved before burn; the collection admin will handle minting.';
+    panelFootnote.textContent = 'The final PNG is backed up before burn; Shadownet verifies a one-use mint permit.';
   } else if (step === 4) {
     networkPicker.hidden = true;
     testnetFaucet.hidden = true;
-    panelIcon.textContent = '✦'; panelTitle.textContent = 'Request sent to admin';
-    panelText.textContent = 'The PNG backup and verified burn are in the private admin queue. The collection admin will mint the result directly to your wallet.';
+    panelIcon.textContent = '✦'; panelTitle.textContent = 'Character minted to you';
+    panelText.textContent = 'The final character was minted on Shadownet and is owned by your connected wallet.';
     actionButton.innerHTML = 'VIEW DESTINATION COLLECTION <span>↗</span>'; actionButton.disabled = false;
-    panelFootnote.textContent = 'Your final NFT will be owned by the wallet that burned the selected skin tokens.';
+    panelFootnote.textContent = 'The admin page keeps the PNG backup and an immutable record of the burn, permit and mint.';
   }
 }
 
@@ -704,16 +845,16 @@ actionButton.addEventListener('click', async () => {
     actionButton.disabled = true;
     actionButton.textContent = 'SAVING FINAL IMAGE…';
     try {
-      if (!isSupabaseConfigured()) throw new Error('Admin backup is not configured yet. No burn will be sent until the private admin queue is connected.');
-      await checkMintQueueReady();
+      if (!isSupabaseConfigured()) throw new Error('Supabase backup and public-mint service are not configured. No burn will be sent.');
+      await checkPublicMintReady();
       const items = await prepareArtwork();
       dialogTitle.textContent = 'Save your final artwork';
-      dialogText.textContent = 'PATCHWORK saved a PNG of the equipped character on this device and downloaded a copy. Confirm below to send the selected skin tokens to the Shadownet burn address.';
+      dialogText.textContent = 'PATCHWORK saves a private PNG backup before burning. When Shadownet confirms the burn, PATCHWORK issues a signed one-use permit and automatically mints the final NFT to your wallet.';
       burnSummary.textContent = `${items.length} SELECTED TOKEN${items.length === 1 ? '' : 'S'} · PNG SAVED LOCALLY · READY TO BURN`;
       confirmBurnButton.hidden = false;
       confirmBurnButton.disabled = false;
       confirmBurnButton.textContent = 'CONFIRM BURN';
-      dialogFootnote.textContent = 'Cancel now to keep every skin. After burn, the admin queue will preserve the PNG and mint to the wallet that burned the parts.';
+      dialogFootnote.textContent = 'Cancel now to keep every skin. The admin history saves your backup and each burn, permit and mint status.';
       dialog.showModal();
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not save the combined character image.');
@@ -728,22 +869,51 @@ document.querySelector('#cancelCombine').addEventListener('click', () => dialog.
 confirmBurnButton.addEventListener('click', confirmBurnAndContinueToMint);
 retryMintRequestButton.addEventListener('click', async () => {
   retryMintRequestButton.disabled = true;
-  retryMintRequestButton.textContent = 'UPLOADING BACKUP…';
+  retryMintRequestButton.textContent = 'VERIFYING BURN…';
   try {
     await waitForBurn(preparedBurnHash);
-    const result = await queueMintRequest(preparedOwnerAddress, preparedBurnHash);
-    dialogTitle.textContent = 'Backup saved for admin';
-    dialogText.textContent = 'The burn is confirmed and the PNG backup is now in the private admin queue.';
-    burnSummary.textContent = `ADMIN REQUEST ${result.job_id}`;
-    dialogFootnote.textContent = 'The admin will review the request and mint the final token directly to your wallet.';
-    retryMintRequestButton.hidden = true;
-    showToast('PNG backup submitted to the admin queue.');
+    const permit = await getPermitForRecovery();
+    retryMintRequestButton.textContent = 'WAITING FOR WALLET…';
+    await mintAuthorizedOutfit(permit, preparedBurnHash);
   } catch (error) {
+    if (/transaction status: (failed|backtracked|skipped)/i.test(error instanceof Error ? error.message : '')) {
+      preparedPermit = preparedPermit ? { ...preparedPermit, mint_hash: '' } : preparedPermit;
+      if (pendingRecovery && preparedPermit) await savePendingRecovery({ ...pendingRecovery, permit: preparedPermit }).catch(() => {});
+    }
     retryMintRequestButton.disabled = false;
-    retryMintRequestButton.textContent = 'RETRY BACKUP UPLOAD';
+    retryMintRequestButton.textContent = 'RETRY MINT';
     showToast(error instanceof Error ? error.message : 'Backup upload failed.');
   }
 });
+resumeMintButton.addEventListener('click', async () => {
+  const account = await dAppClient.getActiveAccount();
+  if (!account?.address || account.network?.type !== NetworkType.SHADOWNET) { showToast('Connect your Shadownet wallet to resume.'); return; }
+  if (account.address !== preparedOwnerAddress) { showToast('Connect the same wallet that burned the wearable pieces.'); return; }
+  try {
+    if (!preparedArtwork) preparedArtwork = await loadArtworkLocally(`burn:${preparedBurnHash}`);
+    if (!preparedPermit && (!preparedArtwork || !preparedItems.length)) throw new Error('This browser no longer has the local PNG/items. The admin history still has the private backup and burn record.');
+    dialogTitle.textContent = 'Resume your Shadownet mint';
+    dialogText.textContent = 'PATCHWORK will reuse your saved burn and one-use permit. It will not ask you to burn the skin pieces again.';
+    burnSummary.textContent = `BURN ${preparedBurnHash.slice(0, 12)}… · OWNER VERIFIED`;
+    confirmBurnButton.hidden = true;
+    retryMintRequestButton.hidden = true;
+    dialog.showModal();
+    await waitForBurn(preparedBurnHash);
+    const permit = await getPermitForRecovery();
+    await mintAuthorizedOutfit(permit, preparedBurnHash);
+  } catch (error) {
+    if (/transaction status: (failed|backtracked|skipped)/i.test(error instanceof Error ? error.message : '')) {
+      preparedPermit = preparedPermit ? { ...preparedPermit, mint_hash: '' } : preparedPermit;
+      if (pendingRecovery && preparedPermit) await savePendingRecovery({ ...pendingRecovery, permit: preparedPermit }).catch(() => {});
+    }
+    confirmBurnButton.hidden = true;
+    retryMintRequestButton.hidden = false;
+    retryMintRequestButton.disabled = false;
+    retryMintRequestButton.textContent = 'RETRY MINT';
+    showToast(error instanceof Error ? error.message : 'Could not resume the saved mint.');
+  }
+});
+restorePendingRecovery();
 // Restore an already-approved account without opening the wallet prompt.
 dAppClient.getActiveAccount().then((account) => {
   if (account?.address && account.network?.type === selectedNetwork) setWalletConnected(account.address);

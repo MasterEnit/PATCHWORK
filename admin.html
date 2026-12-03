@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#171914" />
-    <title>PATCHWORK — Admin mint queue</title>
+    <title>PATCHWORK — Admin history</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -13,20 +13,19 @@
   <body>
     <header class="admin-topbar"><a href="./" class="admin-brand">PATCHWORK <span>/ ADMIN</span></a><a href="./">BACK TO STUDIO ↗</a></header>
     <main class="admin-main">
-      <section class="admin-intro"><div class="eyebrow">SHADOWNET · COLLECTION OPS</div><h1>Mint queue</h1><p>Review burned outfit requests, keep the PNG backup, and mint the final token directly to its owner.</p></section>
+      <section class="admin-intro"><div class="eyebrow">SHADOWNET · COLLECTION HISTORY</div><h1>Mint history</h1><p>Private PNG backups and the recorded burn, permit and mint events for each assembled character.</p></section>
       <section class="admin-card" id="loginCard">
         <div class="eyebrow">ADMIN ACCOUNT</div><h2>Sign in</h2><p>Use the email and password for the admin account configured in Supabase.</p>
         <form id="loginForm"><label>Email<input type="email" id="adminEmail" autocomplete="username" required /></label><label>Password<input type="password" id="adminPassword" autocomplete="current-password" required /></label><button class="admin-button" type="submit">SIGN IN</button></form>
       </section>
       <section class="admin-card" id="dashboard" hidden>
         <div class="dashboard-head"><div><div class="eyebrow">AUTHORIZED ADMIN</div><h2 id="signedInEmail"></h2></div><button class="quiet-button" id="logoutButton">SIGN OUT</button></div>
-        <div class="wallet-row"><span id="walletStatus">Connect the collection creator wallet to mint.</span><button class="admin-button" id="connectAdminWallet">CONNECT ADMIN WALLET</button></div>
-        <div class="collection-line">DESTINATION <a href="https://shadownet.objkt.com/collections/KT1ExtaUP1PLASrvo7Fd14DVqVDs5TfYcbyq" target="_blank" rel="noreferrer">KT1Exta…Cbyq ↗</a><span>COLLECTION ID 112588</span></div>
-        <div class="queue-head"><h2>Requests</h2><button class="quiet-button" id="refreshJobs">REFRESH ↻</button></div>
+        <div class="collection-line">NETWORK <span>SHADOWNET</span><span>PUBLIC MINT · OWNER SIGNED PERMIT</span></div>
+        <div class="queue-head"><h2>All requests</h2><button class="quiet-button" id="refreshJobs">REFRESH ↻</button></div>
         <div id="jobList" class="job-list"><p class="empty-state">No requests loaded.</p></div>
       </section>
       <div id="adminNotice" class="notice" role="status" aria-live="polite"></div>
-      <aside class="security-note"><strong>Security model</strong><p>Supabase login controls access to the private queue and PNG backups. Minting still requires the authorized Shadownet admin wallet to approve the transaction. No wallet secret is stored in this site.</p></aside>
+      <aside class="security-note"><strong>Security model</strong><p>Supabase login protects the PNG backups and history. The public-mint contract accepts only a one-use permit issued after PATCHWORK verifies a Shadownet burn. The admin page does not sign or submit mints.</p></aside>
     </main>
     <script type="module" src="admin.js"></script>
   </body>

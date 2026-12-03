@@ -1,2 +1,5 @@
 [functions.submit-mint-request]
 verify_jwt = false
+
+[functions.record-public-mint]
+verify_jwt = false
