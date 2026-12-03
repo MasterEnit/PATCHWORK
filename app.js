@@ -20,6 +20,8 @@ const walletAssets = document.querySelector('#walletAssets');
 const skinInventory = document.querySelector('#skinInventory');
 const wearableLayers = document.querySelector('#wearableLayers');
 const reviewItems = document.querySelector('#reviewItems');
+const previewStage = document.querySelector('#previewStage');
+const stageBackground = document.querySelector('#stageBackground');
 const equipped = new Map();
 let step = 1;
 let inventoryLoaded = false;
@@ -28,7 +30,7 @@ let toastTimer;
 let selectedNetwork = localStorage.getItem('patchwork-network') === 'shadownet'
   ? NetworkType.SHADOWNET
   : NetworkType.MAINNET;
-let dAppClient = createDAppClient(selectedNetwork);
+const dAppClient = createDAppClient(selectedNetwork);
 
 function networkLabel(network = selectedNetwork) {
   return network === NetworkType.SHADOWNET ? 'TESTNET · SHADOWNET' : 'MAINNET';
@@ -70,11 +72,8 @@ networkPicker.addEventListener('click', (event) => {
   if (!button || walletButton.classList.contains('connected')) return;
   selectedNetwork = button.dataset.network === 'shadownet' ? NetworkType.SHADOWNET : NetworkType.MAINNET;
   localStorage.setItem('patchwork-network', button.dataset.network);
-  dAppClient = createDAppClient(selectedNetwork);
-  updateNetworkPicker();
-  panelFootnote.textContent = selectedNetwork === NetworkType.SHADOWNET
-    ? 'Testnet only · use a Shadownet account with test tez.'
-    : 'Your wallet will ask you to approve this connection.';
+  // Recreate Octez Connect once on page load with the chosen network.
+  window.location.reload();
 });
 
 function showToast(message) {
@@ -137,10 +136,47 @@ function safeMetadata(raw) {
 }
 
 function ipfsUrl(uri) {
-  if (typeof uri !== 'string' || !uri) return '';
-  if (uri.startsWith('ipfs://')) return `https://ipfs.io/ipfs/${uri.slice(7).replace(/^ipfs\//, '')}`;
-  if (uri.startsWith('https://') || uri.startsWith('http://')) return uri;
-  return '';
+  if (typeof uri !== 'string' || !uri) return [];
+  if (uri.startsWith('ipfs://')) {
+    const path = uri.slice(7).replace(/^ipfs\//, '');
+    return [
+      `https://gateway.pinata.cloud/ipfs/${path}`,
+      `https://ipfs.filebase.io/ipfs/${path}`,
+      `https://ipfs.io/ipfs/${path}`,
+      `https://dweb.link/ipfs/${path}`,
+    ];
+  }
+  if (/^https?:\/\//i.test(uri)) return [uri];
+  return [];
+}
+
+function setImageWithFallback(image, sources, alt) {
+  image.alt = alt;
+  image.crossOrigin = 'anonymous';
+  let index = 0;
+  const tryNextSource = () => {
+    if (index >= sources.length) {
+      if (image.classList.contains('wearable-layer')) {
+        if (image.classList.contains('layer-character')) previewStage.classList.remove('has-character');
+        image.remove();
+        return;
+      }
+      if (image === stageBackground) {
+        stageBackground.hidden = true;
+        previewStage.classList.remove('has-background');
+        return;
+      }
+      const placeholder = document.createElement('span');
+      placeholder.className = 'image-placeholder';
+      placeholder.textContent = 'Could not load image: all IPFS gateways returned a blocked response (403).';
+      image.replaceWith(placeholder);
+      return;
+    }
+    image.src = sources[index++];
+  };
+  image.onerror = tryNextSource;
+  image.onload = null;
+  tryNextSource();
 }
 
 function metadataFacts(metadata) {
@@ -164,6 +200,8 @@ function metadataFacts(metadata) {
   const clothesKey = Object.keys(metadata).find((key) => key.toLowerCase() === 'clothes');
   let slot = 'other';
   if (clothesKey || /clothes/.test(slotHint) || /(^|[\s#/_-])clothes([\s#/_-]|$)/.test(all)) slot = 'shirt';
+  else if (/background|(^|[\s#/_-])bg([\s#/_-]|$)/.test(`${slotHint} ${all}`)) slot = 'background';
+  else if (/character|avatar|(^|[\s#/_-])body([\s#/_-]|$)/.test(`${slotHint} ${all}`)) slot = 'character';
   else if (/slot|wearable|category|body.?part|garment|part/.test(slotHint) && /head|hat|cap|helmet|headwear/.test(slotHint)) slot = 'hat';
   else if (/slot|wearable|category|body.?part|garment|part/.test(slotHint) && /bottom|pant|trouser|skirt|leg/.test(slotHint)) slot = 'pants';
   else if (/slot|wearable|category|body.?part|garment|part/.test(slotHint) && /top|shirt|tee|jacket|torso|chest/.test(slotHint)) slot = 'shirt';
@@ -206,9 +244,10 @@ function makeAssetCard(item) {
   card.dataset.nftKey = item.key;
   const art = document.createElement('div');
   art.className = 'token-art nft-art';
-  if (item.image) {
+  if (item.imageSources.length) {
     const image = document.createElement('img');
-    image.src = item.image; image.alt = `${item.name} NFT artwork`; image.loading = 'lazy';
+    image.loading = 'lazy'; image.className = 'nft-token-image';
+    setImageWithFallback(image, item.imageSources, `${item.name} NFT artwork`);
     art.append(image);
   } else {
     const fallback = document.createElement('span'); fallback.className = 'nft-no-image'; fallback.textContent = 'NO ART'; art.append(fallback);
@@ -219,7 +258,7 @@ function makeAssetCard(item) {
   const title = document.createElement('h3'); title.textContent = item.name;
   const slotLabel = document.createElement('label'); slotLabel.className = 'slot-label'; slotLabel.textContent = `SLOT · ${item.slotSource}`;
   const select = document.createElement('select'); select.className = 'slot-picker'; select.setAttribute('aria-label', `Choose outfit slot for ${item.name}`);
-  [['other', 'NOT A WEARABLE'], ['shirt', 'TOP / SHIRT'], ['pants', 'BOTTOM / PANTS'], ['hat', 'HEAD / HAT']].forEach(([value, label]) => {
+  [['other', 'NOT A WEARABLE'], ['background', 'BACKGROUND'], ['character', 'CHARACTER BASE'], ['shirt', 'TOP / SHIRT'], ['pants', 'BOTTOM / PANTS'], ['hat', 'HEAD / HAT']].forEach(([value, label]) => {
     const option = document.createElement('option'); option.value = value; option.textContent = label; option.selected = value === item.slot; select.append(option);
   });
   slotLabel.append(select);
@@ -239,7 +278,7 @@ function makeAssetCard(item) {
 }
 
 function updateEquippedCount() {
-  equippedCount.textContent = `${equipped.size} / 3 EQUIPPED`;
+  equippedCount.textContent = `${equipped.size} / 5 EQUIPPED`;
   skinInventory.querySelectorAll('.ingredient-card').forEach((card) => {
     const type = card.dataset.token;
     const button = card.querySelector('.equip-button');
@@ -252,10 +291,20 @@ function updateEquippedCount() {
   document.querySelectorAll('[data-wearable]').forEach((part) => part.classList.toggle('equipped', equipped.has(part.dataset.wearable)));
   wearableLayers.replaceChildren();
   reviewItems.replaceChildren();
-  const selected = inventory.filter((item) => item.slot !== 'other' && equipped.get(item.slot) === item.key);
+  const backgroundItem = inventory.find((item) => item.slot === 'background' && equipped.get('background') === item.key);
+  stageBackground.hidden = !backgroundItem;
+  previewStage.classList.toggle('has-background', Boolean(backgroundItem));
+  if (backgroundItem) setImageWithFallback(stageBackground, backgroundItem.previewSources, 'Selected NFT background');
+  const characterItem = inventory.find((item) => item.slot === 'character' && equipped.get('character') === item.key);
+  previewStage.classList.toggle('has-character', Boolean(characterItem));
+  const selected = inventory
+    .filter((item) => item.slot !== 'other' && equipped.get(item.slot) === item.key)
+    .sort((a, b) => ['character', 'hat', 'shirt', 'pants'].indexOf(a.slot) - ['character', 'hat', 'shirt', 'pants'].indexOf(b.slot));
   selected.forEach((item) => {
-    if (item.image) {
-      const image = document.createElement('img'); image.src = item.image; image.alt = `${item.name} ${item.slot} layer`; image.className = `wearable-layer layer-${item.slot}`; image.title = item.name; wearableLayers.append(image);
+    if (item.slot !== 'background' && item.previewSources.length) {
+      const image = document.createElement('img'); image.className = `wearable-layer layer-${item.slot}`; image.title = item.name;
+      setImageWithFallback(image, item.previewSources, `${item.name} ${item.slot} layer`);
+      wearableLayers.append(image);
     }
     const line = document.createElement('p');
     const label = document.createElement('strong'); label.textContent = `${item.slot.toUpperCase()} · ${item.name}`;
@@ -300,7 +349,8 @@ async function loadWalletAssets(address) {
         key: `${priceKey}:${facts.slot}`, contract, tokenId,
         balance: balance.balance ?? '1',
         name: metadata.name || `Tezos NFT #${tokenId}`,
-        image: ipfsUrl(metadata.displayUri || metadata.thumbnailUri || metadata.artifactUri || metadata.image),
+        imageSources: ipfsUrl(metadata.displayUri || metadata.image || metadata.formats?.find((format) => /display|thumbnail/i.test(format.fileName || ''))?.uri || metadata.thumbnailUri || metadata.artifactUri),
+        previewSources: ipfsUrl(metadata.artifactUri || metadata.formats?.find((format) => /artifact/i.test(format.fileName || ''))?.uri || metadata.displayUri || metadata.image),
         description: facts.description, tags: facts.tags, attributeText: facts.attributeText,
         slot: facts.slot, slotSource: facts.slotSource, lowestAsk: null,
       };
@@ -315,7 +365,7 @@ async function loadWalletAssets(address) {
     const askingTotal = inventory.reduce((sum, item) => sum + (item.lowestAsk == null ? 0 : Number(item.lowestAsk)), 0);
     const pricedCount = inventory.filter((item) => item.lowestAsk != null).length;
     document.querySelector('#nftEstimate').textContent = pricedCount ? formatTez(askingTotal) : 'No listings';
-    document.querySelector('#assetNote').textContent = `${selectedNetwork === NetworkType.SHADOWNET ? 'Shadownet ꜩ is test currency with no cash value. ' : ''}${pricingAvailable ? `${pricedCount} of ${inventory.length} NFT types have active lowest listings on Objkt; this sum is indicative only.` : 'Objkt listing prices are unavailable right now. NFT ownership and metadata are read from TzKT.'}`;
+    document.querySelector('#assetNote').textContent = `${selectedNetwork === NetworkType.SHADOWNET ? 'Shadownet ꜩ is test currency with no cash value. ' : ''}${pricingAvailable ? `${pricedCount} of ${inventory.length} NFT types have active lowest listings on Objkt; this sum is indicative only. ` : 'Objkt listing prices are unavailable right now. NFT ownership and metadata are read from TzKT. '}${'NFT artwork is fetched from IPFS, with backup gateways if one returns 403.'}`;
     document.querySelector('#assetInventoryHint').textContent = inventory.length
       ? `${inventory.length} token type${inventory.length === 1 ? '' : 's'} loaded. Select a suggested slot on each NFT card below, then equip pieces to review the assembled artwork.`
       : 'No FA2 NFTs with a positive balance were found in this wallet on the selected network.';

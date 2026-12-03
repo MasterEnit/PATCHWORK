@@ -106,3 +106,21 @@
 /* Keep illustration ink and lettering fixed when Nightshift changes the UI. */
 .hero-art,.preview-stage{--ink:#171914;--paper:#f4f0e8;color:#171914}
 :root[data-theme="night"] .hero-art .art-caption{color:#171914}
+
+/* Reliable NFT art rendering and readable Nightshift controls */
+.nft-art{color:#171914}
+.image-placeholder{display:grid;place-items:center;width:100%;height:100%;padding:12px;text-align:center;font:8px/1.5 var(--mono);color:#171914;background:#dedbd3}
+.stage-background[hidden]{display:none!important}
+.preview-stage .stage-background{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;filter:none!important;mix-blend-mode:normal!important}
+.preview-character{z-index:1}
+.preview-stage.has-character .preview-character{display:none}
+.wearable-layers{z-index:3}
+.wearable-layer.layer-character{left:50%;top:50%;width:min(70%,320px);height:100%;transform:translate(-50%,-50%);z-index:1}
+.wearable-layer.layer-hat{z-index:3}
+.wearable-layer.layer-shirt,.wearable-layer.layer-pants{z-index:2}
+.preview-label{z-index:5}
+.primary-button{color:#171914}
+.equip-button.equipped{color:#171914}
+:root[data-theme="night"] .preview-heading span:last-child{color:#c2c1b7}
+:root[data-theme="night"] .nft-art{color:#171914}
+.image-placeholder{min-height:100%;font-size:9px;line-height:1.5}
