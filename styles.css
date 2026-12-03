@@ -118,9 +118,14 @@
 .wearable-layer.layer-character{left:50%;top:50%;width:min(70%,320px);height:100%;transform:translate(-50%,-50%);z-index:1}
 .wearable-layer.layer-hat{z-index:3}
 .wearable-layer.layer-shirt,.wearable-layer.layer-pants{z-index:2}
+.wearable-layer.layer-hat,.wearable-layer.layer-shirt,.wearable-layer.layer-pants{left:50%;top:50%;width:min(70%,320px);height:100%;transform:translate(-50%,-50%);object-fit:contain}
+.preview-stage:not(.has-character) .wearable-layers{visibility:hidden}
+.wallet-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .preview-label{z-index:5}
 .primary-button{color:#171914}
 .equip-button.equipped{color:#171914}
 :root[data-theme="night"] .preview-heading span:last-child{color:#c2c1b7}
 :root[data-theme="night"] .nft-art{color:#171914}
 .image-placeholder{min-height:100%;font-size:9px;line-height:1.5}
+.mint-link{display:block;margin-top:14px;padding:13px 15px;background:var(--lime);color:var(--ink);font:9px var(--mono);text-align:center}
+.burn-summary{overflow-wrap:anywhere;line-height:1.6}

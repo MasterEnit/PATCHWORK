@@ -1,4 +1,5 @@
-import { createDAppClient, NetworkType } from './wallet-client.js';
+import { createDAppClient, NetworkType, TezosOperationType } from './wallet-client.js';
+import { checkMintQueueReady, isSupabaseConfigured, submitMintRequest } from './src/lib/supabase-rest.js';
 
 const themeButton = document.querySelector('#themeButton');
 const networkPicker = document.querySelector('#networkPicker');
@@ -16,6 +17,11 @@ const toast = document.querySelector('#toast');
 const dialog = document.querySelector('#confirmDialog');
 const equippedCount = document.querySelector('#equippedCount');
 const burnSummary = document.querySelector('#burnSummary');
+const confirmBurnButton = document.querySelector('#confirmBurn');
+const retryMintRequestButton = document.querySelector('#retryMintRequest');
+const dialogTitle = document.querySelector('#dialogTitle');
+const dialogText = document.querySelector('#dialogText');
+const dialogFootnote = document.querySelector('#dialogFootnote');
 const walletAssets = document.querySelector('#walletAssets');
 const skinInventory = document.querySelector('#skinInventory');
 const wearableLayers = document.querySelector('#wearableLayers');
@@ -27,6 +33,12 @@ let step = 1;
 let inventoryLoaded = false;
 let inventory = [];
 let toastTimer;
+let preparedArtwork;
+let preparedItems = [];
+let preparedBurnHash = '';
+let preparedOwnerAddress = '';
+const burnAddress = 'tz1burnburnburnburnburnburnburjAYjjX';
+const destinationCollection = 'KT1ExtaUP1PLASrvo7Fd14DVqVDs5TfYcbyq';
 let selectedNetwork = localStorage.getItem('patchwork-network') === 'shadownet'
   ? NetworkType.SHADOWNET
   : NetworkType.MAINNET;
@@ -83,6 +95,214 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 4000);
 }
 
+function openArtworkDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('patchwork-artwork', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('artworks');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open local artwork storage.'));
+  });
+}
+
+async function saveArtworkLocally(blob) {
+  if (blob.size > 6 * 1024 * 1024) throw new Error('Final PNG is over 6 MB. Reduce its size before continuing so it can be backed up for the admin.');
+  const database = await openArtworkDatabase();
+  await new Promise((resolve, reject) => {
+    const transaction = database.transaction('artworks', 'readwrite');
+    transaction.objectStore('artworks').put(blob, 'latest');
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error('Could not save the artwork on this device.'));
+    transaction.onabort = () => reject(transaction.error || new Error('Artwork storage was interrupted.'));
+  });
+  database.close();
+}
+
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function queueMintRequest(owner, hash) {
+  return submitMintRequest({
+    owner,
+    burn_hash: hash,
+    items: preparedItems.map((item) => ({ contract: item.contract, tokenId: item.tokenId, slot: item.slot, name: item.name })),
+    image_base64: await blobToBase64(preparedArtwork),
+  });
+}
+
+function downloadArtwork(blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'patchwork-character.png';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function drawCover(context, image, x, y, width, height) {
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const cropWidth = width / scale;
+  const cropHeight = height / scale;
+  context.drawImage(image,
+    (image.naturalWidth - cropWidth) / 2,
+    (image.naturalHeight - cropHeight) / 2,
+    cropWidth, cropHeight, x, y, width, height);
+}
+
+async function prepareArtwork() {
+  const items = inventory.filter((item) => item.slot !== 'other' && equipped.get(item.slot) === item.key);
+  const character = items.find((item) => item.slot === 'character');
+  if (!character) throw new Error('Equip a character base NFT before creating the final image.');
+  const stageRect = previewStage.getBoundingClientRect();
+  if (!stageRect.width || !stageRect.height) throw new Error('The character preview is not ready yet.');
+  const displayedLayers = [...wearableLayers.querySelectorAll('.wearable-layer')];
+  if (!displayedLayers.some((image) => image.classList.contains('layer-character'))) {
+    throw new Error('The character base image is not available. Fix its NFT image loading before burning any skins.');
+  }
+  const loadedLayers = [];
+  for (const image of displayedLayers) {
+    if (!image.complete || !image.naturalWidth) throw new Error(`Wait for ${image.alt || 'NFT artwork'} to finish loading, then try again.`);
+    if (image.decode) await image.decode();
+    loadedLayers.push({ image, rect: image.getBoundingClientRect() });
+  }
+  const background = stageBackground.hidden ? null : stageBackground;
+  if (background && (!background.complete || !background.naturalWidth)) throw new Error('Wait for the selected background image to load, then try again.');
+
+  const scale = 2;
+  const width = Math.round(stageRect.width * scale);
+  const height = Math.round(stageRect.height * scale);
+  const stageCanvas = document.createElement('canvas');
+  stageCanvas.width = width;
+  stageCanvas.height = height;
+  const context = stageCanvas.getContext('2d');
+  if (!context) throw new Error('This browser could not create the final image.');
+  if (background) drawCover(context, background, 0, 0, width, height);
+
+  const order = { character: 1, hat: 2, shirt: 3, pants: 4 };
+  loadedLayers.sort((a, b) => (order[a.image.classList.contains('layer-character') ? 'character' : a.image.classList.contains('layer-hat') ? 'hat' : a.image.classList.contains('layer-shirt') ? 'shirt' : 'pants'] || 5)
+    - (order[b.image.classList.contains('layer-character') ? 'character' : b.image.classList.contains('layer-hat') ? 'hat' : b.image.classList.contains('layer-shirt') ? 'shirt' : 'pants'] || 5));
+  loadedLayers.forEach(({ image, rect }) => {
+    context.drawImage(image,
+      (rect.left - stageRect.left) * scale,
+      (rect.top - stageRect.top) * scale,
+      rect.width * scale,
+      rect.height * scale);
+  });
+
+  const side = Math.min(width, height);
+  const square = document.createElement('canvas');
+  square.width = 1200;
+  square.height = 1200;
+  const squareContext = square.getContext('2d');
+  if (!squareContext) throw new Error('This browser could not create the final image.');
+  squareContext.drawImage(stageCanvas, (width - side) / 2, (height - side) / 2, side, side, 0, 0, 1200, 1200);
+  const blob = await new Promise((resolve, reject) => square.toBlob((image) => image ? resolve(image) : reject(new Error('Could not export the image. Check whether the NFT image host allows downloads.')), 'image/png'));
+  await saveArtworkLocally(blob);
+  preparedArtwork = blob;
+  preparedItems = items;
+  downloadArtwork(blob);
+  return items;
+}
+
+function fa2TransferParameters(source, items) {
+  return {
+    entrypoint: 'transfer',
+    value: [{
+      prim: 'Pair',
+      args: [
+        { string: source },
+        items.map((item) => ({
+          prim: 'Pair',
+          args: [
+            { string: burnAddress },
+            [{ prim: 'Pair', args: [{ int: String(item.tokenId) }, { int: '1' }] }],
+          ],
+        })),
+      ],
+    }],
+  };
+}
+
+async function confirmBurnAndContinueToMint() {
+  const account = await dAppClient.getActiveAccount();
+  if (!account?.address || account.network?.type !== NetworkType.SHADOWNET) throw new Error('Connect a Shadownet wallet before burning skins.');
+  if (!preparedArtwork || !preparedItems.length) throw new Error('Save the combined character image before confirming the burn.');
+  confirmBurnButton.disabled = true;
+  confirmBurnButton.textContent = 'WAITING FOR WALLET…';
+  const byContract = new Map();
+  preparedItems.forEach((item) => {
+    if (!byContract.has(item.contract)) byContract.set(item.contract, []);
+    byContract.get(item.contract).push(item);
+  });
+  const operationDetails = [...byContract.entries()].map(([contract, items]) => ({
+    kind: TezosOperationType.TRANSACTION,
+    destination: contract,
+    amount: '0',
+    parameters: fa2TransferParameters(account.address, items),
+  }));
+
+  let submittedHash = '';
+  try {
+    burnSummary.textContent = `${preparedItems.length} SELECTED TOKEN${preparedItems.length === 1 ? '' : 'S'} · PNG SAVED LOCALLY · REQUESTING BURN`;
+    const result = await dAppClient.requestOperation({ operationDetails });
+    const hash = result?.transactionHash;
+    if (!hash) throw new Error('Wallet did not return a transaction hash. The mint link was not opened.');
+    submittedHash = hash;
+    preparedBurnHash = hash;
+    preparedOwnerAddress = account.address;
+    burnSummary.textContent = `BURN SUBMITTED · ${hash.slice(0, 12)}… · CHECKING SHADOWNET`;
+    await waitForBurn(hash);
+    const queueResponse = await queueMintRequest(account.address, hash);
+    dialogTitle.textContent = 'Burn confirmed';
+    dialogText.textContent = 'The burn is confirmed and the PNG backup is stored in the private admin queue. The collection admin will review the request and mint the final token directly to your wallet.';
+    burnSummary.textContent = `BURN CONFIRMED · ADMIN REQUEST ${queueResponse.job_id}`;
+    dialogFootnote.textContent = 'Your local PNG download remains available as a backup. The admin queue also keeps a private copy in case minting needs to be retried.';
+    retryMintRequestButton.hidden = true;
+    confirmBurnButton.hidden = true;
+    showToast('Burn confirmed. The PNG backup is in the admin queue.');
+    setStep(4);
+    progressFill.style.width = '100%';
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Burn was not confirmed.';
+    burnSummary.textContent = `${submittedHash ? 'BURN CONFIRMED, ADMIN BACKUP FAILED' : 'BURN NOT CONFIRMED'} · ${message}`;
+    if (submittedHash) {
+      confirmBurnButton.hidden = true;
+      dialogTitle.textContent = 'Burn confirmed; backup needs attention';
+      dialogText.textContent = 'The PNG was downloaded before burn, but PATCHWORK could not submit it to the private admin queue. Keep patchwork-character.png and give the burn transaction hash to the admin.';
+      dialogFootnote.textContent = `Burn transaction: ${submittedHash}. Do not retry the burn. The skin transfer is already on-chain.`;
+      preparedBurnHash = submittedHash;
+      preparedOwnerAddress = account.address;
+      retryMintRequestButton.hidden = false;
+    } else {
+      confirmBurnButton.disabled = false;
+      confirmBurnButton.textContent = 'TRY BURN AGAIN';
+    }
+    showToast(`Burn not confirmed: ${message}`);
+  }
+}
+
+async function waitForBurn(hash) {
+  const url = `${explorerBase()}/operations/transactions/${encodeURIComponent(hash)}`;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const response = await fetch(url);
+    if (!response.ok) continue;
+    const operations = await response.json();
+    const operation = Array.isArray(operations) ? operations[0] : operations;
+    if (operation?.status === 'applied') return operation;
+    if (operation?.status && operation.status !== 'applied') throw new Error(`Shadownet reports transaction status: ${operation.status}.`);
+  }
+  throw new Error('Transaction was submitted, but Shadownet confirmation timed out. Check the hash before trying again.');
+}
+
 function setStep(next) {
   step = next;
   document.querySelectorAll('[data-step-label]').forEach((label) => {
@@ -118,14 +338,14 @@ function setStep(next) {
     panelIcon.textContent = '!'; panelTitle.textContent = 'Review final character';
     panelText.textContent = `${equipped.size} wearable slot${equipped.size === 1 ? '' : 's'} selected. Check the image layers and the metadata used to identify each piece.`;
     actionButton.innerHTML = 'OPEN REVIEW <span>↗</span>'; actionButton.disabled = false;
-    panelFootnote.textContent = 'This preview cannot submit burn or mint transactions.';
+    panelFootnote.textContent = 'The final PNG is saved before burn; the collection admin will handle minting.';
   } else if (step === 4) {
     networkPicker.hidden = true;
     testnetFaucet.hidden = true;
-    panelIcon.textContent = '✦'; panelTitle.textContent = 'Preview ready';
-    panelText.textContent = 'Your wallet NFTs and their original colors are shown in the review. Final minting needs a configured destination collection.';
-    actionButton.innerHTML = 'OPEN OBJKT SHADOWNET <span>↗</span>'; actionButton.disabled = false;
-    panelFootnote.textContent = 'Nothing was burned or minted. The source NFTs remain in your wallet.';
+    panelIcon.textContent = '✦'; panelTitle.textContent = 'Request sent to admin';
+    panelText.textContent = 'The PNG backup and verified burn are in the private admin queue. The collection admin will mint the result directly to your wallet.';
+    actionButton.innerHTML = 'VIEW DESTINATION COLLECTION <span>↗</span>'; actionButton.disabled = false;
+    panelFootnote.textContent = 'Your final NFT will be owned by the wallet that burned the selected skin tokens.';
   }
 }
 
@@ -322,22 +542,17 @@ function updateEquippedCount() {
 async function loadWalletAssets(address) {
   walletAssets.hidden = false;
   document.querySelector('#walletNetworkName').textContent = selectedNetwork === NetworkType.SHADOWNET ? 'SHADOWNET' : 'MAINNET';
-  document.querySelector('#tezBalance').textContent = 'Loading…';
   document.querySelector('#nftCount').textContent = '…';
   document.querySelector('#nftEstimate').textContent = '…';
   skinInventory.innerHTML = '<p class="asset-empty">Loading wallet NFTs…</p>';
   inventoryLoaded = false;
   const base = explorerBase();
-  const accountRequest = fetch(`${base}/accounts/${encodeURIComponent(address)}`).then((response) => {
-    if (!response.ok) throw new Error(`TzKT balance returned ${response.status}`);
-    return response.json();
-  });
   const tokensRequest = fetch(`${base}/tokens/balances?account=${encodeURIComponent(address)}&balance.gt=0&token.standard=fa2&limit=1000&sort.desc=lastLevel`).then((response) => {
     if (!response.ok) throw new Error(`TzKT NFT list returned ${response.status}`);
     return response.json();
   });
   try {
-    const [account, balances] = await Promise.all([accountRequest, tokensRequest]);
+    const balances = await tokensRequest;
     const nfts = (Array.isArray(balances) ? balances : []).map((balance) => {
       const token = balance.token || {};
       const metadata = safeMetadata(token.metadata);
@@ -360,7 +575,6 @@ async function loadWalletAssets(address) {
     let pricingAvailable = true;
     try { map = await fetchListingPrices(address); } catch (error) { pricingAvailable = false; console.warn('Objkt Shadownet listing prices unavailable.', error); }
     inventory.forEach((item) => { item.lowestAsk = map.get(`${item.contract}:${item.tokenId}`) ?? null; });
-    document.querySelector('#tezBalance').textContent = formatTez(account.balance);
     document.querySelector('#nftCount').textContent = String(inventory.length);
     const askingTotal = inventory.reduce((sum, item) => sum + (item.lowestAsk == null ? 0 : Number(item.lowestAsk)), 0);
     const pricedCount = inventory.filter((item) => item.lowestAsk != null).length;
@@ -380,7 +594,6 @@ async function loadWalletAssets(address) {
     updateEquippedCount();
   } catch (error) {
     console.error('Could not load wallet assets.', error);
-    document.querySelector('#tezBalance').textContent = 'Unavailable';
     document.querySelector('#nftCount').textContent = 'Unavailable';
     document.querySelector('#nftEstimate').textContent = 'Unavailable';
     document.querySelector('#assetInventoryHint').textContent = 'The wallet is connected, but the selected network indexer could not be reached. Refresh to try again.';
@@ -488,19 +701,49 @@ actionButton.addEventListener('click', async () => {
     setStep(3);
     document.querySelector('#previewCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
   } else if (step === 3) {
-    burnSummary.textContent = `${equipped.size} WEARABLE SLOT${equipped.size === 1 ? '' : 'S'} · PREVIEW ONLY`;
-    dialog.showModal();
-  } else if (step === 4) window.open('https://shadownet.objkt.com/', '_blank', 'noopener,noreferrer');
+    actionButton.disabled = true;
+    actionButton.textContent = 'SAVING FINAL IMAGE…';
+    try {
+      if (!isSupabaseConfigured()) throw new Error('Admin backup is not configured yet. No burn will be sent until the private admin queue is connected.');
+      await checkMintQueueReady();
+      const items = await prepareArtwork();
+      dialogTitle.textContent = 'Save your final artwork';
+      dialogText.textContent = 'PATCHWORK saved a PNG of the equipped character on this device and downloaded a copy. Confirm below to send the selected skin tokens to the Shadownet burn address.';
+      burnSummary.textContent = `${items.length} SELECTED TOKEN${items.length === 1 ? '' : 'S'} · PNG SAVED LOCALLY · READY TO BURN`;
+      confirmBurnButton.hidden = false;
+      confirmBurnButton.disabled = false;
+      confirmBurnButton.textContent = 'CONFIRM BURN';
+      dialogFootnote.textContent = 'Cancel now to keep every skin. After burn, the admin queue will preserve the PNG and mint to the wallet that burned the parts.';
+      dialog.showModal();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not save the combined character image.');
+    } finally {
+      actionButton.disabled = false;
+      actionButton.innerHTML = 'OPEN REVIEW <span>↗</span>';
+    }
+  } else if (step === 4) window.open(`https://shadownet.objkt.com/collections/${destinationCollection}`, '_blank', 'noopener,noreferrer');
 });
 
 document.querySelector('#cancelCombine').addEventListener('click', () => dialog.close());
-document.querySelector('#continueToObjkt').addEventListener('click', () => {
-  dialog.close();
-  setStep(4);
-  progressFill.style.width = '100%';
-  showToast('Review complete. Your source NFTs are unchanged.');
+confirmBurnButton.addEventListener('click', confirmBurnAndContinueToMint);
+retryMintRequestButton.addEventListener('click', async () => {
+  retryMintRequestButton.disabled = true;
+  retryMintRequestButton.textContent = 'UPLOADING BACKUP…';
+  try {
+    await waitForBurn(preparedBurnHash);
+    const result = await queueMintRequest(preparedOwnerAddress, preparedBurnHash);
+    dialogTitle.textContent = 'Backup saved for admin';
+    dialogText.textContent = 'The burn is confirmed and the PNG backup is now in the private admin queue.';
+    burnSummary.textContent = `ADMIN REQUEST ${result.job_id}`;
+    dialogFootnote.textContent = 'The admin will review the request and mint the final token directly to your wallet.';
+    retryMintRequestButton.hidden = true;
+    showToast('PNG backup submitted to the admin queue.');
+  } catch (error) {
+    retryMintRequestButton.disabled = false;
+    retryMintRequestButton.textContent = 'RETRY BACKUP UPLOAD';
+    showToast(error instanceof Error ? error.message : 'Backup upload failed.');
+  }
 });
-
 // Restore an already-approved account without opening the wallet prompt.
 dAppClient.getActiveAccount().then((account) => {
   if (account?.address && account.network?.type === selectedNetwork) setWalletConnected(account.address);
