@@ -17,16 +17,20 @@ function json(body: unknown, status = 200) {
 
 function decodeBurn(operation: any, owner: string, requested: Array<{ contract: string; tokenId: string }>) {
   if (operation.status !== 'applied' || operation.sender?.address !== owner || operation.parameter?.entrypoint !== 'transfer') return false;
-  const args = operation.parameter?.value?.args;
-  if (!Array.isArray(args) || args[0]?.string !== owner || !Array.isArray(args[1])) return false;
+  const batches = operation.parameter?.value;
+  if (!Array.isArray(batches)) return false;
   const burned = new Set<string>();
-  for (const transfer of args[1]) {
-    if (transfer?.args?.[0]?.string !== BURN_ADDRESS || !Array.isArray(transfer?.args?.[1])) continue;
-    for (const tx of transfer.args[1]) {
-      const [to, tokenAndAmount] = tx?.args || [];
-      const [tokenId, amount] = tokenAndAmount?.args || [];
-      if (to?.string === BURN_ADDRESS && tokenId?.int != null && Number(amount?.int) >= 1) {
-        burned.add(`${operation.target?.address}:${tokenId.int}`);
+  for (const batch of batches) {
+    const source = batch?.from_ ?? batch?.args?.[0]?.string;
+    const txs = batch?.txs ?? batch?.args?.[1];
+    if (source !== owner || !Array.isArray(txs)) continue;
+    for (const tx of txs) {
+      const to = tx?.to_ ?? tx?.args?.[0]?.string;
+      const packedToken = tx?.args?.[1];
+      const tokenId = tx?.token_id ?? packedToken?.args?.[0]?.int;
+      const amount = tx?.amount ?? packedToken?.args?.[1]?.int;
+      if (to === BURN_ADDRESS && tokenId != null && Number(amount) >= 1) {
+        burned.add(`${operation.target?.address}:${tokenId}`);
       }
     }
   }
@@ -151,7 +155,7 @@ Deno.serve(async (request) => {
     const imageBase64 = String(body.image_base64 || '').replace(/^data:image\/png;base64,/, '');
     const items = Array.isArray(body.items) ? body.items : [];
     if (!/^tz[1-3][1-9A-HJ-NP-Za-km-z]{33}$/.test(owner)) return json({ error: 'Invalid owner wallet address.' }, 400);
-    if (!/^oo[1-9A-HJ-NP-Za-km-z]{40,}$/.test(burnHash)) return json({ error: 'Invalid Shadownet burn transaction hash.' }, 400);
+    if (!/^op[1-9A-HJ-NP-Za-km-z]{49}$/.test(burnHash)) return json({ error: 'Invalid Shadownet burn transaction hash.' }, 400);
     if (!items.length || items.length > 5 || items.some((item: any) => !/^KT1[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(item.contract)) || !/^\d+$/.test(String(item.tokenId)))) return json({ error: 'Invalid burned NFT list.' }, 400);
     if (imageBase64.length > 8_500_000) return json({ error: 'PNG is too large for the mint backup service.' }, 413);
 

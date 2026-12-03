@@ -20,7 +20,7 @@ Deno.serve(async (request) => {
 
   try {
     const { burn_hash: burnHash, mint_hash: mintHash, owner, confirmed = false } = await request.json();
-    if (!/^oo[1-9A-HJ-NP-Za-km-z]{40,}$/.test(String(burnHash || '')) || !/^oo[1-9A-HJ-NP-Za-km-z]{40,}$/.test(String(mintHash || '')) || !/^tz[1-3][1-9A-HJ-NP-Za-km-z]{33}$/.test(String(owner || ''))) {
+    if (!/^op[1-9A-HJ-NP-Za-km-z]{49}$/.test(String(burnHash || '')) || !/^op[1-9A-HJ-NP-Za-km-z]{49}$/.test(String(mintHash || '')) || !/^tz[1-3][1-9A-HJ-NP-Za-km-z]{33}$/.test(String(owner || ''))) {
       return json({ error: 'Invalid burn, mint or owner value.' }, 400);
     }
     const service = createClient(supabaseUrl, serviceKey);
