@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f0e8" />
+    <title>PATCHWORK — Build your one-of-one</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Patchwork home"><span class="brand-mark">P<span>✳</span></span> PATCHWORK</a>
+      <nav aria-label="Main navigation"><a href="#how">HOW IT WORKS</a><a href="https://objkt.com" target="_blank" rel="noreferrer">OBJKT ↗</a></nav>
+      <button class="wallet-button" id="walletButton"><span class="wallet-dot"></span><span id="walletLabel">CONNECT KUKAI</span></button>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> TEZOS · COLLECTOR STUDIO</div>
+          <h1>Three pieces.<br />One <em>you.</em></h1>
+          <p>Collect wearable skins on Objkt, equip them on your character, then turn your finished look into a one-of-one NFT.</p>
+          <a class="text-link" href="#studio">ENTER THE STUDIO <span>↓</span></a>
+        </div>
+        <div class="hero-art" aria-label="Illustration of a character assembled from three collectible pieces">
+          <div class="art-note note-one">WEARABLE / 01</div><div class="art-note note-two">YOUR CHARACTER</div><div class="art-note note-three">WEARABLE / 02</div>
+          <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
+          <div class="character-art"><div class="char-hair"></div><div class="char-head"><i class="eye eye-left"></i><i class="eye eye-right"></i><i class="mouth"></i></div><div class="char-neck"></div><div class="char-shirt"><span>✳</span></div><div class="char-arm arm-left"></div><div class="char-arm arm-right"></div><div class="char-pants"><i></i><i></i></div><div class="char-shoe shoe-left"></div><div class="char-shoe shoe-right"></div></div>
+          <div class="spark spark-a">✳</div><div class="spark spark-b">✦</div><div class="spark spark-c">✳</div>
+          <div class="art-sticker">YOUR<br />NEW<br /><b>FORM</b></div>
+          <div class="art-caption">ASSEMBLED ON-CHAIN<br /><span>TEZOS / 2026</span></div>
+        </div>
+      </section>
+
+      <section class="studio" id="studio">
+        <div class="section-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> THE OUTFIT STUDIO</div><h2>Build your look</h2></div><div class="collection-link">SKINS ON <span>OBJKT ↗</span></div></div>
+        <div class="progress-wrap"><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-labels"><span class="active" data-step-label="1">01&nbsp; CONNECT</span><span data-step-label="2">02&nbsp; EQUIP</span><span data-step-label="3">03&nbsp; CONFIRM</span><span data-step-label="4">04&nbsp; MINT</span></div></div>
+        <div class="studio-grid">
+          <div class="ingredients">
+            <article class="ingredient-card" data-token="shirt"><div class="token-art shirt-art"><div class="shirt-shape"><span>✳</span></div><span class="token-number">SKIN 001</span></div><div class="token-info"><div class="token-type">SLOT / TOP</div><h3>ORBIT TEE</h3><div class="token-footer"><span>Owned NFT</span><button class="equip-button" disabled>EQUIP</button></div></div></article>
+            <article class="ingredient-card" data-token="pants"><div class="token-art pants-art"><div class="pants-shape"><i></i><i></i></div><span class="token-number">SKIN 014</span></div><div class="token-info"><div class="token-type">SLOT / BOTTOM</div><h3>WAVE TROUSERS</h3><div class="token-footer"><span>Owned NFT</span><button class="equip-button" disabled>EQUIP</button></div></div></article>
+            <article class="ingredient-card" data-token="hat"><div class="token-art hat-art"><div class="hat-shape"></div><span class="token-number">SKIN 027</span></div><div class="token-info"><div class="token-type">SLOT / HEAD</div><h3>MOON CAP</h3><div class="token-footer"><span>Owned NFT</span><button class="equip-button" disabled>EQUIP</button></div></div></article>
+          </div>
+          <div class="preview-card"><div class="preview-heading"><span>LIVE PREVIEW</span><span id="equippedCount">0 / 3 EQUIPPED</span></div><div class="preview-stage"><div class="preview-character"><div class="preview-hat" data-wearable="hat"></div><div class="preview-head"><i></i><i></i></div><div class="preview-neck"></div><div class="preview-shirt" data-wearable="shirt">✳</div><div class="preview-arms"></div><div class="preview-pants" data-wearable="pants"></div><div class="preview-shoes"></div></div><span class="preview-label">PATCHWORK / AVATAR 01</span></div><div class="preview-footer"><span>YOUR EQUIPPED LOOK</span><span>TEZOS TEST PREVIEW</span></div></div>
+          <aside class="action-panel">
+            <div class="panel-top"><span class="panel-index" id="panelIndex">STEP 01 / 04</span><span class="live-indicator"><i></i> STUDIO OPEN</span></div>
+            <div class="panel-content"><div class="panel-icon" id="panelIcon">↗</div><h3 id="panelTitle">Connect your wallet</h3><p id="panelText">Connect Kukai to check your wallet for all three PATCHWORK components.</p><button class="primary-button" id="actionButton">CONNECT KUKAI <span>↗</span></button><div class="panel-footnote" id="panelFootnote">A Kukai wallet is required to continue.</div></div>
+            <div class="panel-bottom"><span>POWERED BY TEZOS</span><span>01 — 03</span></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="how" id="how"><div class="how-title"><div class="eyebrow"><span class="eyebrow-line"></span> FROM OBJKT TO YOUR AVATAR</div><h2>Wear it.<br /><em>Make it yours.</em></h2></div><div class="how-steps"><div><span>01</span><h3>Collect</h3><p>Buy wearable skin NFTs from the PATCHWORK collections on Objkt.</p></div><div><span>02</span><h3>Equip</h3><p>Connect the wallet holding your skins and equip items by slot.</p></div><div><span>03</span><h3>Mint</h3><p>Confirm the burn of equipped skins and mint your finished character NFT.</p></div></div></section>
+      <footer><a class="brand" href="#top"><span class="brand-mark">P<span>✳</span></span> PATCHWORK</a><span>MADE OF MANY. OWNED BY YOU.</span><span>BUILT ON TEZOS ↗</span></footer>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <dialog id="confirmDialog"><div class="dialog-mark">!</div><div class="eyebrow">FINAL CONFIRMATION</div><h2>Lock in this look?</h2><p>The equipped skin NFTs will be burned. Your finished character image will then be minted as a new NFT to your connected wallet and listed in the final Objkt collection.</p><div class="burn-summary" id="burnSummary">3 EQUIPPED SKINS · 1 NEW AVATAR NFT</div><div class="dialog-actions"><button class="secondary-button" id="cancelCombine">GO BACK</button><button class="primary-button" id="confirmCombine">CONFIRM BURN &amp; MINT <span>↗</span></button></div><small>This preview simulates the flow; no blockchain transaction is submitted.</small></dialog>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
