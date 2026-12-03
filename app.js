@@ -1,4 +1,7 @@
-import { dAppClient } from './wallet-client.js';
+import { createDAppClient, NetworkType } from './wallet-client.js';
+const themeButton = document.querySelector('#themeButton');
+const networkPicker = document.querySelector('#networkPicker');
+const testnetFaucet = document.querySelector('#testnetFaucet');
 const walletButton = document.querySelector('#walletButton');
 const walletLabel = document.querySelector('#walletLabel');
 const actionButton = document.querySelector('#actionButton');
@@ -16,6 +19,53 @@ const equipped = new Set();
 let step = 1;
 let inventoryLoaded = false;
 let toastTimer;
+let selectedNetwork = localStorage.getItem('patchwork-network') === 'shadownet'
+  ? NetworkType.SHADOWNET
+  : NetworkType.MAINNET;
+let dAppClient = createDAppClient(selectedNetwork);
+
+function networkLabel(network = selectedNetwork) {
+  return network === NetworkType.SHADOWNET ? 'TESTNET · SHADOWNET' : 'MAINNET';
+}
+
+function updateNetworkPicker() {
+  networkPicker.querySelectorAll('[data-network]').forEach((button) => {
+    const selected = button.dataset.network === selectedNetwork;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+    button.disabled = walletButton.classList.contains('connected');
+  });
+  if (step === 1) actionButton.innerHTML = `CONNECT ${networkLabel()} <span>↗</span>`;
+  testnetFaucet.hidden = selectedNetwork !== NetworkType.SHADOWNET || walletButton.classList.contains('connected');
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('patchwork-theme', theme);
+  const isNight = theme === 'night';
+  themeButton.textContent = isNight ? '☀' : '☾';
+  themeButton.setAttribute('aria-label', isNight ? 'Switch to daylight theme' : 'Switch to nightshift theme');
+  document.querySelector('meta[name="theme-color"]').content = isNight ? '#171914' : '#f4f0e8';
+}
+
+applyTheme(localStorage.getItem('patchwork-theme') === 'night' ? 'night' : 'day');
+updateNetworkPicker();
+
+themeButton.addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'night' ? 'day' : 'night');
+});
+
+networkPicker.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-network]');
+  if (!button || walletButton.classList.contains('connected')) return;
+  selectedNetwork = button.dataset.network === 'shadownet' ? NetworkType.SHADOWNET : NetworkType.MAINNET;
+  localStorage.setItem('patchwork-network', button.dataset.network);
+  dAppClient = createDAppClient(selectedNetwork);
+  updateNetworkPicker();
+  panelFootnote.textContent = selectedNetwork === NetworkType.SHADOWNET
+    ? 'Testnet only · use a Shadownet account with test tez.'
+    : 'Your wallet will ask you to approve this connection.';
+});
 
 function showToast(message) {
   toast.textContent = message;
@@ -27,12 +77,14 @@ function showToast(message) {
 function setWalletConnected(address) {
   walletButton.classList.add('connected');
   walletLabel.textContent = `${address.slice(0, 5)}…${address.slice(-4)}`;
+  networkPicker.querySelectorAll('[data-network]').forEach((button) => { button.disabled = true; });
   setStep(2);
 }
 
 function setWalletDisconnected() {
   walletButton.classList.remove('connected');
-  walletLabel.textContent = 'CONNECT KUKAI';
+  walletLabel.textContent = 'CONNECT WALLET';
+  updateNetworkPicker();
   inventoryLoaded = false;
   equipped.clear();
   document.querySelectorAll('.equip-button').forEach((button) => { button.disabled = true; });
@@ -52,20 +104,30 @@ function setStep(next) {
   if (step === 1) {
     panelIcon.textContent = '↗'; panelTitle.textContent = 'Connect your wallet';
     panelText.textContent = 'Connect Kukai or another Tezos wallet to continue to the outfit studio.';
-    actionButton.innerHTML = 'CONNECT TEZOS WALLET <span>↗</span>'; actionButton.disabled = false;
-    panelFootnote.textContent = 'Your wallet will ask you to approve this connection.';
+    actionButton.innerHTML = `CONNECT ${networkLabel()} <span>↗</span>`; actionButton.disabled = false;
+    networkPicker.hidden = false;
+    panelFootnote.textContent = selectedNetwork === NetworkType.SHADOWNET
+      ? 'Testnet only · use a Shadownet account with test tez.'
+      : 'Your wallet will ask you to approve this connection.';
+    testnetFaucet.hidden = selectedNetwork !== NetworkType.SHADOWNET;
   } else if (step === 2) {
+    networkPicker.hidden = true;
+    testnetFaucet.hidden = true;
     panelIcon.textContent = '✳'; panelTitle.textContent = 'Equip your skins';
     panelText.textContent = inventoryLoaded ? 'Choose a skin from your wallet and equip it in its matching slot.' : 'Wallet connected. Load the demo inventory to preview the equip flow.';
     actionButton.innerHTML = inventoryLoaded ? 'CONFIRM OUTFIT <span>↗</span>' : 'LOAD DEMO SKINS <span>↗</span>';
     actionButton.disabled = false;
     panelFootnote.textContent = inventoryLoaded ? 'Skin ownership is not yet read from chain.' : 'The wallet connection is real; the shown skins are placeholders.';
   } else if (step === 3) {
+    networkPicker.hidden = true;
+    testnetFaucet.hidden = true;
     panelIcon.textContent = '!'; panelTitle.textContent = 'Confirm burn & mint';
     panelText.textContent = `${equipped.size} equipped skin${equipped.size === 1 ? '' : 's'} would be burned. Your finished character image would then be minted as a new NFT.`;
     actionButton.innerHTML = 'REVIEW TRANSACTION <span>↗</span>'; actionButton.disabled = false;
     panelFootnote.textContent = 'This preview cannot submit burn or mint transactions.';
   } else if (step === 4) {
+    networkPicker.hidden = true;
+    testnetFaucet.hidden = true;
     panelIcon.textContent = '✦'; panelTitle.textContent = 'Outfit preview complete';
     panelText.textContent = 'The character preview is ready. NFT creation will be available after the collection and contract are configured.';
     actionButton.innerHTML = 'VIEW OBJKT <span>↗</span>'; actionButton.disabled = false;
@@ -91,11 +153,15 @@ async function connectWallet() {
   actionButton.disabled = true;
   actionButton.textContent = 'OPENING WALLET…';
   try {
-    const activeAccount = await dAppClient.getActiveAccount();
+    let activeAccount = await dAppClient.getActiveAccount();
+    if (activeAccount && activeAccount.network?.type !== selectedNetwork) {
+      await dAppClient.clearActiveAccount();
+      activeAccount = undefined;
+    }
     const account = activeAccount ?? await dAppClient.requestPermissions();
     if (!account?.address) throw new Error('Wallet did not return a Tezos address.');
     setWalletConnected(account.address);
-    showToast(`Connected ${account.address}`);
+    showToast(`Connected ${account.address} · ${networkLabel()}`);
   } catch (error) {
     setStep(1);
     const message = error instanceof Error ? error.message : 'Wallet connection was cancelled.';
@@ -164,7 +230,7 @@ document.querySelector('#confirmCombine').addEventListener('click', () => {
 
 // Restore an already-approved account without opening the wallet prompt.
 dAppClient.getActiveAccount().then((account) => {
-  if (account?.address) setWalletConnected(account.address);
+  if (account?.address && account.network?.type === selectedNetwork) setWalletConnected(account.address);
 }).catch((error) => {
   console.warn('Could not restore the wallet session.', error);
 });

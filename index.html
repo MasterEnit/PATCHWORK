@@ -14,7 +14,7 @@
     <header class="topbar">
       <a class="brand" href="#top" aria-label="Patchwork home"><span class="brand-mark">P<span>✳</span></span> PATCHWORK</a>
       <nav aria-label="Main navigation"><a href="#how">HOW IT WORKS</a><a href="https://objkt.com" target="_blank" rel="noreferrer">OBJKT ↗</a></nav>
-      <button class="wallet-button" id="walletButton"><span class="wallet-dot"></span><span id="walletLabel">CONNECT KUKAI</span></button>
+      <div class="topbar-actions"><button class="theme-button" id="themeButton" type="button" aria-label="Switch to nightshift theme" title="Switch theme">☾</button><button class="wallet-button" id="walletButton"><span class="wallet-dot"></span><span id="walletLabel">CONNECT WALLET</span></button></div>
     </header>
 
     <main id="top">
@@ -47,7 +47,7 @@
           <div class="preview-card"><div class="preview-heading"><span>LIVE PREVIEW</span><span id="equippedCount">0 / 3 EQUIPPED</span></div><div class="preview-stage"><div class="preview-character"><div class="preview-hat" data-wearable="hat"></div><div class="preview-head"><i></i><i></i></div><div class="preview-neck"></div><div class="preview-shirt" data-wearable="shirt">✳</div><div class="preview-arms"></div><div class="preview-pants" data-wearable="pants"></div><div class="preview-shoes"></div></div><span class="preview-label">PATCHWORK / AVATAR 01</span></div><div class="preview-footer"><span>YOUR EQUIPPED LOOK</span><span>TEZOS TEST PREVIEW</span></div></div>
           <aside class="action-panel">
             <div class="panel-top"><span class="panel-index" id="panelIndex">STEP 01 / 04</span><span class="live-indicator"><i></i> STUDIO OPEN</span></div>
-            <div class="panel-content"><div class="panel-icon" id="panelIcon">↗</div><h3 id="panelTitle">Connect your wallet</h3><p id="panelText">Connect Kukai to check your wallet for all three PATCHWORK components.</p><button class="primary-button" id="actionButton">CONNECT KUKAI <span>↗</span></button><div class="panel-footnote" id="panelFootnote">A Kukai wallet is required to continue.</div></div>
+            <div class="panel-content"><div class="panel-icon" id="panelIcon">↗</div><h3 id="panelTitle">Connect your wallet</h3><p id="panelText">Connect Kukai or another Tezos wallet to continue to the outfit studio.</p><div class="network-picker" id="networkPicker" role="group" aria-label="Choose Tezos network"><button class="network-option active" type="button" data-network="mainnet" aria-pressed="true">MAINNET</button><button class="network-option" type="button" data-network="shadownet" aria-pressed="false">TESTNET · SHADOWNET</button></div><button class="primary-button" id="actionButton">CONNECT MAINNET <span>↗</span></button><div class="panel-footnote" id="panelFootnote">Your wallet will ask you to approve this connection.</div><a class="faucet-link" id="testnetFaucet" href="https://faucet.shadownet.teztnets.com/" target="_blank" rel="noreferrer" hidden>GET TEST TEZ ↗</a></div>
             <div class="panel-bottom"><span>POWERED BY TEZOS</span><span>01 — 03</span></div>
           </aside>
         </div>

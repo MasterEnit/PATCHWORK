@@ -30,3 +30,34 @@
 .preview-footer{color:#77786f}
 .burn-summary{font:9px var(--mono);letter-spacing:.05em;padding:11px;border:1px solid var(--line);margin-top:14px}
 @media(max-width:620px){.preview-stage{height:190px}}
+
+/* Network selection and the nightshift theme */
+.topbar-actions{display:flex;align-items:center;gap:10px}
+.theme-button{width:38px;height:38px;border:1px solid var(--line);background:transparent;color:var(--ink);font:18px var(--sans);cursor:pointer;display:grid;place-items:center}
+.theme-button:hover{border-color:var(--orange);color:var(--orange)}
+.network-picker{display:flex;gap:5px;margin:0 0 13px}
+.network-picker[hidden]{display:none}
+.network-option{flex:1;border:1px solid #ffffff44;background:transparent;color:#d8d8cf;padding:9px 7px;font:8px var(--mono);letter-spacing:.04em;cursor:pointer}
+.network-option:hover:not(:disabled){border-color:var(--lime);color:var(--lime)}
+.network-option.active{background:var(--lime);border-color:var(--lime);color:#171914}
+.network-option:disabled{opacity:.6;cursor:default}
+:root[data-theme="night"]{--paper:#151713;--ink:#f1ede3;--muted:#a4a398;--line:#3b3d36;color-scheme:dark}
+:root[data-theme="night"] body{background:var(--paper);color:var(--ink)}
+:root[data-theme="night"] .studio{background:#20221d}
+:root[data-theme="night"] .action-panel{background:#171914;color:#f4f0e8}
+:root[data-theme="night"] .preview-card{background:#20221d}
+:root[data-theme="night"] .preview-heading{border-color:#4a4b44}
+:root[data-theme="night"] .preview-footer{color:#b5b4a9}
+:root[data-theme="night"] .how{background:var(--paper)}
+:root[data-theme="night"] .token-info{color:var(--ink)}
+:root[data-theme="night"] .token-footer{border-color:var(--line);color:#aaa99e}
+:root[data-theme="night"] .token-type,:root[data-theme="night"] .how-steps p,:root[data-theme="night"] .hero-copy>p{color:#aeada3}
+:root[data-theme="night"] footer{color:#aaa99e}
+:root[data-theme="night"] .collection-link,:root[data-theme="night"] .art-caption{color:#ece9de}
+:root[data-theme="night"] dialog{background:#20221d;color:var(--ink)}
+:root[data-theme="night"] .burn-summary{border-color:var(--line)}
+:root[data-theme="night"] .secondary-button{border-color:var(--line);color:var(--ink)}
+:root[data-theme="night"] .secondary-button:hover{background:#34362f}
+@media(max-width:620px){.topbar-actions{gap:6px}.theme-button{width:34px;height:34px}.network-option{font-size:7px;padding:9px 4px}}
+.faucet-link{display:inline-block;margin-top:11px;color:var(--lime);font:8px var(--mono);letter-spacing:.06em;text-decoration:none}
+.faucet-link:hover{text-decoration:underline}
