@@ -61,3 +61,44 @@
 @media(max-width:620px){.topbar-actions{gap:6px}.theme-button{width:34px;height:34px}.network-option{font-size:7px;padding:9px 4px}}
 .faucet-link{display:inline-block;margin-top:11px;color:var(--lime);font:8px var(--mono);letter-spacing:.06em;text-decoration:none}
 .faucet-link:hover{text-decoration:underline}
+
+/* Wallet assets, metadata review, and unchanged NFT image layers */
+.wallet-assets[hidden]{display:none!important}
+.wallet-assets{margin:28px 0 8px;padding:22px;background:var(--paper);border:1px solid var(--line)}
+.wallet-assets-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.wallet-assets-heading h3{margin:7px 0 0;font-size:22px;letter-spacing:-.05em}
+.refresh-button{border:1px solid var(--ink);background:transparent;color:var(--ink);padding:9px 12px;font:8px var(--mono);cursor:pointer}
+.wallet-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}
+.wallet-stats article{padding:13px;border:1px solid var(--line);min-width:0}
+.wallet-stats article span{display:block;font:8px var(--mono);color:var(--muted);letter-spacing:.05em}
+.wallet-stats article strong{display:block;margin-top:9px;font:16px var(--mono);overflow-wrap:anywhere}
+.asset-note,.asset-empty{font:9px/1.6 var(--mono);color:var(--muted)}
+.asset-note{margin:12px 0 0}
+.ingredients{align-content:start;max-height:740px;overflow:auto;padding:2px}
+.nft-card{align-self:start}
+.nft-art{background:#dedbd3}
+.nft-art img{width:100%;height:100%;object-fit:contain;display:block}
+.nft-no-image{font:9px var(--mono);color:var(--muted)}
+.nft-card .token-info h3{white-space:normal;overflow-wrap:anywhere;min-height:34px}
+.slot-label{display:block;margin:9px 0 10px;font:7px/1.5 var(--mono);color:var(--muted)}
+.slot-picker{display:block;width:100%;margin-top:5px;padding:7px 6px;background:var(--paper);color:var(--ink);border:1px solid var(--line);font:8px var(--mono)}
+.nft-price{min-height:26px;margin:8px 0;font:8px/1.5 var(--mono);color:var(--orange)}
+.nft-metadata{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font:8px/1.6 var(--mono);color:var(--muted)}
+.nft-metadata summary{cursor:pointer;font-size:7px;letter-spacing:.035em}
+.nft-metadata p{overflow-wrap:anywhere;white-space:pre-wrap}
+.preview-stage{isolation:isolate}
+.wearable-layers{position:absolute;inset:0;z-index:4;pointer-events:none}
+.wearable-layer{position:absolute;object-fit:contain;max-width:none;filter:none!important;mix-blend-mode:normal!important}
+.layer-hat{left:calc(50% - 49px);top:calc(50% - 110px);width:98px;height:72px}
+.layer-shirt{left:calc(50% - 65px);top:calc(50% - 44px);width:130px;height:100px}
+.layer-pants{left:calc(50% - 42px);top:calc(50% + 25px);width:84px;height:82px}
+.review-items{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+.review-items>span,.review-items p{margin:0;font:8px/1.55 var(--mono);color:var(--muted)}
+.review-items strong,.review-items p span{display:block;color:var(--ink);overflow-wrap:anywhere}
+.review-items p span{margin-top:4px;color:var(--muted)}
+.objkt-button{text-decoration:none;text-align:center}
+:root[data-theme="night"] .wallet-assets,:root[data-theme="night"] .wallet-stats article{background:#20221d}
+:root[data-theme="night"] .slot-picker{background:#151713;color:#f1ede3;border-color:#3b3d36}
+:root[data-theme="night"] .nft-art{background:#dedbd3}
+@media(max-width:620px){.wallet-assets{padding:15px 12px}.wallet-stats{gap:5px}.wallet-stats article{padding:9px 7px}.wallet-stats article strong{font-size:12px}.ingredients{max-height:550px}.review-items{grid-template-columns:1fr}}
+.asset-collection-link{display:inline-block;margin-top:8px;color:var(--orange);font:8px var(--mono);letter-spacing:.045em}
