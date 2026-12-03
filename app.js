@@ -43,7 +43,7 @@ let preparedOwnerAddress = '';
 let preparedPermit = null;
 let pendingRecovery = null;
 const burnAddress = 'tz1burnburnburnburnburnburnburjAYjjX';
-const destinationCollection = import.meta.env.VITE_PUBLIC_MINT_COLLECTION || '';
+let destinationCollection = '';
 let selectedNetwork = localStorage.getItem('patchwork-network') === 'shadownet'
   ? NetworkType.SHADOWNET
   : NetworkType.MAINNET;
@@ -236,7 +236,8 @@ async function mintAuthorizedOutfit(permit, burnHash) {
   const account = await dAppClient.getActiveAccount();
   if (!account?.address || account.network?.type !== NetworkType.SHADOWNET) throw new Error('Reconnect the same Shadownet wallet that burned the pieces.');
   if (account.address !== permit.owner || account.address !== preparedOwnerAddress) throw new Error('The connected wallet does not match the owner bound to the mint permit.');
-  if (!permit.signature || permit.burn_hash !== burnHash || !permit.collection || permit.collection !== destinationCollection) throw new Error('The authorization does not match this burn or the configured PATCHWORK public-mint collection.');
+  if (!permit.signature || permit.burn_hash !== burnHash || !/^KT1[1-9A-HJ-NP-Za-km-z]{33}$/.test(permit.collection || '')) throw new Error('The authorization does not match this burn or a valid Shadownet collection.');
+  destinationCollection = permit.collection;
 
   let mintHash = permit.mint_hash || '';
   if (!mintHash) {
@@ -846,7 +847,8 @@ actionButton.addEventListener('click', async () => {
     actionButton.textContent = 'SAVING FINAL IMAGE…';
     try {
       if (!isSupabaseConfigured()) throw new Error('Supabase backup and public-mint service are not configured. No burn will be sent.');
-      await checkPublicMintReady();
+      const mintConfig = await checkPublicMintReady();
+      destinationCollection = mintConfig.collection;
       const items = await prepareArtwork();
       dialogTitle.textContent = 'Save your final artwork';
       dialogText.textContent = 'PATCHWORK saves a private PNG backup before burning. When Shadownet confirms the burn, PATCHWORK issues a signed one-use permit and automatically mints the final NFT to your wallet.';

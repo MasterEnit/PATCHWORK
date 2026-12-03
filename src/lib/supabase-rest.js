@@ -27,7 +27,7 @@ export async function checkPublicMintReady() {
   const response = await fetch(`${url}/functions/v1/submit-mint-request`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ready) throw new Error(data.error || 'Shadownet public mint is not ready. No burn will be sent.');
-  return true;
+  return data;
 }
 
 export async function recordPublicMint(request) {

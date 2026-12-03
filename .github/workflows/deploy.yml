@@ -35,7 +35,6 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
-          VITE_PUBLIC_MINT_COLLECTION: ${{ vars.PATCHWORK_PUBLIC_MINT_COLLECTION }}
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact

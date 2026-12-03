@@ -16,8 +16,7 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const collection = Deno.env.get('PATCHWORK_PUBLIC_MINT_COLLECTION');
-  if (!supabaseUrl || !serviceKey || !collection) return json({ error: 'Public mint history service is not configured.' }, 503);
+  if (!supabaseUrl || !serviceKey) return json({ error: 'Public mint history service is not configured.' }, 503);
 
   try {
     const { burn_hash: burnHash, mint_hash: mintHash, owner, confirmed = false } = await request.json();
@@ -27,6 +26,8 @@ Deno.serve(async (request) => {
     const service = createClient(supabaseUrl, serviceKey);
     const { data: job, error: jobError } = await service.from('mint_jobs').select('*').eq('burn_hash', burnHash).single();
     if (jobError || !job) return json({ error: 'No saved burn record exists for this mint.' }, 404);
+    const collection = job.destination_collection as string;
+    if (!/^KT1[1-9A-HJ-NP-Za-km-z]{33}$/.test(collection)) return json({ error: 'Saved mint destination is invalid.' }, 500);
     if (job.owner_address !== owner || job.destination_collection !== collection || !job.permit_signature) return json({ error: 'Mint does not match the saved owner, collection or permit.' }, 403);
 
     if (job.status === 'minted' && job.mint_hash === mintHash) return json({ job_id: job.id, status: 'minted', mint_hash: mintHash, collection, owner, duplicate: true });

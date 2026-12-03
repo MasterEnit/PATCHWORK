@@ -21,6 +21,20 @@
       <section class="admin-card" id="dashboard" hidden>
         <div class="dashboard-head"><div><div class="eyebrow">AUTHORIZED ADMIN</div><h2 id="signedInEmail"></h2></div><button class="quiet-button" id="logoutButton">SIGN OUT</button></div>
         <div class="collection-line">NETWORK <span>SHADOWNET</span><span>PUBLIC MINT · OWNER SIGNED PERMIT</span></div>
+        <section class="mint-config" aria-labelledby="mintConfigTitle">
+          <div class="eyebrow">MINT CONFIGURATION</div><h2 id="mintConfigTitle">Creator & destination</h2>
+          <p>Connect the admin Kukai wallet to set the creator address. Enter the Shadownet collection contract that supports PATCHWORK permit-gated minting.</p>
+          <div class="wallet-row"><span id="adminWalletStatus">Admin wallet not connected</span><div class="wallet-actions"><button class="admin-button" id="connectAdminWallet" type="button">CONNECT ADMIN WALLET</button><button class="quiet-button" id="disconnectAdminWallet" type="button" hidden>DISCONNECT</button></div></div>
+          <form id="mintConfigForm">
+            <label>CREATOR WALLET<input id="creatorAddress" type="text" readonly required /></label>
+            <div class="config-actions"><button class="quiet-button" id="loadCollections" type="button" disabled>LOAD MY COLLECTIONS</button><span id="collectionListStatus" role="status">Connect the creator wallet first.</span></div>
+            <label>COLLECTIONS CREATED BY THIS WALLET<select id="creatorCollections" disabled><option value="">Load collections to choose…</option></select></label>
+            <label>SHADOWNET COLLECTION (KT1)<input id="destinationCollection" type="text" inputmode="text" pattern="KT1[1-9A-HJ-NP-Za-km-z]{33}" placeholder="KT1…" required /></label>
+            <div class="config-actions"><button class="quiet-button" id="verifyCollection" type="button">VERIFY COLLECTION</button><span id="collectionStatus" role="status">Collection not verified</span></div>
+            <button class="admin-button" id="saveMintConfig" type="submit" disabled>SAVE MINT CONFIGURATION</button>
+          </form>
+          <p class="config-note">The user wallet remains the NFT owner. Creator is metadata attribution. The collection contract must validate PATCHWORK’s one-use permit; an unrestricted mint entrypoint would allow arbitrary NFTs.</p>
+        </section>
         <div class="queue-head"><h2>All requests</h2><button class="quiet-button" id="refreshJobs">REFRESH ↻</button></div>
         <div id="jobList" class="job-list"><p class="empty-state">No requests loaded.</p></div>
       </section>

@@ -91,12 +91,14 @@ Deno.serve(async (request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const pinataJwt = Deno.env.get('PINATA_JWT');
-  const creatorAddress = Deno.env.get('PATCHWORK_CREATOR_ADDRESS');
-  const mintCollection = Deno.env.get('PATCHWORK_PUBLIC_MINT_COLLECTION');
   const permitSecret = Deno.env.get('PATCHWORK_PERMIT_SECRET_KEY');
   const permitPublicKey = Deno.env.get('PATCHWORK_PERMIT_PUBLIC_KEY');
   if (!supabaseUrl || !serviceKey) return json({ error: 'Mint backup service is not configured.' }, 503);
   const service = createClient(supabaseUrl, serviceKey);
+  const { data: mintConfig, error: mintConfigError } = await service.from('patchwork_mint_config')
+    .select('creator_address,destination_collection').eq('id', 'mint_config').maybeSingle();
+  const creatorAddress = mintConfig?.creator_address as string | undefined;
+  const mintCollection = mintConfig?.destination_collection as string | undefined;
 
   if (request.method === 'GET') {
     const [{ data: bucket, error: bucketError }, { error: tableError }, { error: eventError }] = await Promise.all([
@@ -126,10 +128,10 @@ Deno.serve(async (request) => {
         contractReady = contractVerifierMatches && Array.isArray(entrypoints) && entrypoints.some((entrypoint: any) => entrypoint.name === 'mint');
       }
     }
-    const ready = Boolean(bucket && !bucketError && !tableError && !eventError && pinataJwt && creatorAddress && contractReady && signerReady);
-    return json({ ready, error: ready ? undefined : 'Apply migration 202612030002 and configure the Shadownet public-mint contract, permit keys, and Pinata secrets before burning.' }, ready ? 200 : 503);
+    const ready = Boolean(bucket && !bucketError && !tableError && !eventError && !mintConfigError && creatorAddress && mintCollection && pinataJwt && contractReady && signerReady);
+    return json({ ready, collection: ready ? mintCollection : undefined, creator: ready ? creatorAddress : undefined, error: ready ? undefined : 'Apply the mint-config migration, connect an admin Kukai wallet, select a PATCHWORK permit-gated Shadownet collection, and configure permit keys and Pinata before burning.' }, ready ? 200 : 503);
   }
-  if (!pinataJwt || !creatorAddress || !mintCollection || !permitSecret || !permitPublicKey) {
+  if (mintConfigError || !creatorAddress || !mintCollection || !pinataJwt || !permitSecret || !permitPublicKey) {
     return json({ error: 'Automatic Shadownet mint is not configured. No burn should be attempted until the new collection and permit keys are configured.' }, 503);
   }
 

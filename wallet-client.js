@@ -7,9 +7,9 @@ const { DAppClient, NetworkType, TezosOperationType } = await import('@tezos-x/o
 
 export { NetworkType, TezosOperationType };
 
-export function createDAppClient(networkType) {
+export function createDAppClient(networkType, name = 'PATCHWORK Outfit Studio') {
   return new DAppClient({
-    name: 'PATCHWORK Outfit Studio',
+    name,
     network: { type: networkType },
   });
 }
